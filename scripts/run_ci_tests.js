@@ -142,6 +142,8 @@ const SUITES = [
   "test_booking_transitions.js",
   // Jobs API: Fixter record scope, atomic transitions, edits, reschedule, cancel, Needs action (in-memory replica set).
   "test_admin_jobs_integration.js",
+  // Reschedule "Any time": a calendar booking to a custom minute in one move; a conflict changes nothing (in-memory replica set).
+  "test_admin_reschedule_any_time_integration.js",
   // Admin redesign (BE-CUST): confirmed plan changes, cancellation, complimentary, legacy refusals, no N+1 (in-memory Mongo, Stripe faked).
   "test_admin_customer_membership.js",
   // Block enforced at every booking/request/checkout entry point by account, email and phone; unblock keeps history.

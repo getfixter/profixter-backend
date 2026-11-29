@@ -10,7 +10,8 @@ const { uploadAppointmentPhotos } = require("../utils/bookingAttachments");
 const { PLAN_CATALOG, normalizeBillingCycle } = require("../utils/subscriptionManagement");
 const { CLIENT_URL, CheckoutRefusal, membershipSaleBlocker, openMembershipCheckout } = require("../utils/membershipCheckout");
 const { createAndSendLink, MEMBERSHIP_LINK_DAYS } = require("../utils/admin/paymentLinks");
-const { AdminVisitError, createAdminVisit } = require("../utils/admin/adminVisits");
+const { AdminVisitError, createAdminVisit, outsidePublicHours, slotStartFor } = require("../utils/admin/adminVisits");
+const { technicianConflicts, manualWindow } = require("../utils/slotReservationService");
 const { getOneTimeVisitSettings } = require("../utils/oneTimeVisitSettings");
 const { getFullDayVisitSettings } = require("../utils/fullDayVisitSettings");
 const { isUserBlocked } = require("../utils/customerBlock");
@@ -212,6 +213,58 @@ router.post("/customers/:id/membership-sale", auth, ...customersManage, async (r
 });
 
 /* Create a visit: multipart, with optional photos in "images". */
+/*
+ * "Any time" (Reschedule, 2026-11-28): every active Fixter and what each
+ * already has between the start and the end, so staff choose a technician and
+ * see a conflict before they save. The server checks again on save.
+ * excludeBookingId is the visit being moved, which never conflicts with itself.
+ */
+router.get("/visits/schedule-check", auth, ...jobsManage, async (req, res) => {
+  try {
+    const start = slotStartFor(req.query.date, req.query.time);
+    if (!start) return res.status(400).json({ code: "INVALID_TIME", message: "Enter a valid date and time (New York)." });
+    let window;
+    try {
+      window = manualWindow(start, req.query.durationMinutes || 90);
+    } catch (error) {
+      return res.status(400).json({ code: error.code || "INVALID", message: error.message });
+    }
+    const exclude = mongoose.isValidObjectId(req.query.excludeBookingId) ? req.query.excludeBookingId : null;
+    const technicians = await User.find({ role: "employee", isActive: { $ne: false }, employeePosition: { $in: ["Fixter", "General Fixter"] } })
+      .select("_id name employeePosition isDefaultFixter")
+      .sort({ isDefaultFixter: -1, name: 1 })
+      .lean();
+    const rows = await Promise.all(
+      technicians.map(async (t) => ({
+        id: String(t._id),
+        name: t.name || "Fixter",
+        position: t.employeePosition || "",
+        isDefault: !!t.isDefaultFixter,
+        conflicts: (await technicianConflicts({ technicianId: t._id, slotStart: window.slotStart, slotEnd: window.slotEnd, excludeBookingId: exclude })).map((c) => ({
+          bookingId: c.bookingId,
+          bookingNumber: c.bookingNumber,
+          customerName: c.customerName,
+          service: c.service,
+          start: c.start,
+          end: c.end,
+          held: c.held,
+        })),
+      }))
+    );
+    return res.json({
+      start: window.slotStart,
+      end: window.slotEnd,
+      durationMinutes: window.durationMinutes,
+      past: window.slotStart.getTime() < Date.now() - 5 * 60 * 1000,
+      outsidePublicHours: await outsidePublicHours(window.slotStart, window.durationMinutes),
+      technicians: rows,
+    });
+  } catch (error) {
+    console.error("GET /admin/visits/schedule-check error:", error);
+    return res.status(500).json({ message: "Could not check the schedule." });
+  }
+});
+
 router.post("/visits", auth, ...jobsManage, uploadAppointmentPhotos, async (req, res) => {
   try {
     const admin = actingAdmin(req);

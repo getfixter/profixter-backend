@@ -55,7 +55,7 @@ const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
 const MAX_RANGE_DAYS = 62;
 const ROW_FIELDS =
-  "_id bookingNumber date scheduledStart scheduledEnd status bookingType accessType isFreeFirstVisit guestRequestId freeVisitChannel freeVisitPurpose freeVisitReview name phone user address city state zip assignedFixterId assignedFixterName paymentState paymentHoldExpiresAt reservationIssue freeVisitConversion updatedAt cancellationRequest guestCheckout";
+  "_id bookingNumber date scheduledStart scheduledEnd status bookingType accessType isFreeFirstVisit guestRequestId freeVisitChannel freeVisitPurpose freeVisitReview name phone user address city state zip assignedFixterId assignedFixterName paymentState paymentHoldExpiresAt reservationIssue freeVisitConversion updatedAt cancellationRequest guestCheckout manualSchedule.durationMinutes manualSchedule.outsidePublicHours";
 
 const VIEWS = new Set(["today", "tomorrow", "week", "range", "needs_action"]);
 /* Default statuses: everything except Canceled (the old calendar counted those, J-16). */
@@ -531,6 +531,13 @@ async function jobDetail(req, booking, { now = new Date() } = {}) {
     createdAt: booking.createdAt || null,
     /* "Convert to paid visit" (utils/freeVisit/conversion.js): where the visit came from, and any link in progress. */
     conversion,
+    /* At a custom time staff chose ("Any time"): its length, and whether it reaches outside public hours. */
+    customSchedule: booking.manualSchedule
+      ? {
+          durationMinutes: booking.manualSchedule.durationMinutes || 90,
+          outsidePublicHours: Boolean(booking.manualSchedule.outsidePublicHours),
+        }
+      : null,
     allowedActions: [
       ...allowedActionsFor(req, booking),
       ...(canChargeExtra(req, booking) ? ["chargeExtra"] : []),

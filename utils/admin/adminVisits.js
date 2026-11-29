@@ -77,9 +77,32 @@ function readChannels(value) {
 
 function slotStartFor(date, time) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ""))) return null;
-  if (!/^\d{2}:\d{2}$/.test(String(time || ""))) return null;
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(time || ""))) return null;
   const start = moment.tz(`${date} ${time}`, "YYYY-MM-DD HH:mm", true, TZ);
-  return start.isValid() ? start.toDate() : null;
+  if (!start.isValid()) return null;
+  // A time the clocks skip (2:30 AM on the spring-forward day) does not exist; moment would move it silently.
+  if (start.format("YYYY-MM-DD HH:mm") !== `${date} ${time}`) return null;
+  return start.toDate();
+}
+
+/**
+ * Whether [start, start + durationMinutes) reaches outside the times the
+ * public calendar offers that day (a label for Admin, never a rule).
+ */
+async function outsidePublicHours(start, durationMinutes) {
+  try {
+    const { customerDayAvailability } = require("../customerCalendarService");
+    const local = moment.tz(start, TZ);
+    const day = await customerDayAvailability({ date: local.format("YYYY-MM-DD") });
+    const times = (day.candidateSlots || []).map((slot) => slot.time);
+    if (!times.length) return true;
+    const first = moment.tz(`${local.format("YYYY-MM-DD")} ${times[0]}`, "YYYY-MM-DD HH:mm", TZ);
+    const last = moment.tz(`${local.format("YYYY-MM-DD")} ${times[times.length - 1]}`, "YYYY-MM-DD HH:mm", TZ).add(90, "minutes");
+    const end = local.clone().add(durationMinutes, "minutes");
+    return local.isBefore(first) || end.isAfter(last);
+  } catch (error) {
+    return false;
+  }
 }
 
 function itemLabelFor(kind, date) {
@@ -581,4 +604,6 @@ module.exports = {
   createAdminVisit,
   itemLabelFor,
   openVisitCheckout,
+  outsidePublicHours,
+  slotStartFor,
 };

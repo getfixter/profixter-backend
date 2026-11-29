@@ -6,6 +6,7 @@ const VISIT_DURATION_MINUTES = 90;
 // or the buckets that enforce it would not cover it exactly.
 const BUCKET_MINUTES = 15;
 const MAX_FULL_DAY_MS = 24 * 60 * 60 * 1000;
+const MIN_MANUAL_MS = 15 * 60 * 1000;
 
 const BookingSlotReservationSchema = new mongoose.Schema(
   {
@@ -33,11 +34,19 @@ const BookingSlotReservationSchema = new mongoose.Schema(
      */
     kind: {
       type: String,
-      enum: ["visit", "full_day"],
+      enum: ["visit", "full_day", "manual"],
       default: "visit",
       required: true,
       index: true,
     },
+    /*
+     * kind "manual" (Admin "Any time", 2026-11-28): a visit staff put at a
+     * time of their own choosing (utils/slotReservationService
+     * moveToCustomTime). Any minute of the day, 15 minutes to 24 hours long,
+     * outside public hours too. It blocks its technician exactly like any
+     * other reservation, so the public calendar never offers that technician
+     * over it. It never overlaps another visit of the same technician.
+     */
     slotStart: { type: Date, required: true, index: true },
     slotEnd: { type: Date, required: true },
     timezone: {
@@ -100,6 +109,13 @@ BookingSlotReservationSchema.pre("validate", function validateReservation(next) 
       return next(
         new Error("Full day reservations cannot exceed a single 24-hour day")
       );
+    }
+  } else if (this.kind === "manual") {
+    if (durationMs < MIN_MANUAL_MS || durationMs > MAX_FULL_DAY_MS || durationMs % 60000 !== 0) {
+      return next(new Error("Manual reservations must last whole minutes, 15 minutes to 24 hours"));
+    }
+    if (this.slotStart.getTime() % 60000 !== 0) {
+      return next(new Error("Manual reservations start on a whole minute"));
     }
   } else if (durationMs !== VISIT_DURATION_MINUTES * 60 * 1000) {
     return next(new Error("Reservation visit duration must be exactly 90 minutes"));

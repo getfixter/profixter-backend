@@ -180,6 +180,19 @@ function reservationBucketStarts(slotStart, slotEnd) {
   return starts;
 }
 
+/*
+ * The 15-minute buckets a reservation's span covers. A manual reservation
+ * (any minute, any length) is widened outward to whole buckets: 23:37-01:07
+ * holds 23:30-01:15, so a public 90-minute visit can never start inside it.
+ */
+function spanBucketStarts({ slotStart, slotEnd, kind = "visit" }) {
+  if (kind !== "manual") return reservationBucketStarts(slotStart, slotEnd);
+  const size = BUCKET_MINUTES * 60 * 1000;
+  const start = Math.floor(new Date(slotStart).getTime() / size) * size;
+  const end = Math.ceil(new Date(slotEnd).getTime() / size) * size;
+  return reservationBucketStarts(new Date(start), new Date(end));
+}
+
 function bucketDocuments({
   technicianId,
   reservationId,
@@ -188,8 +201,9 @@ function bucketDocuments({
   slotEnd,
   status,
   expiresAt,
+  kind = "visit",
 }) {
-  return reservationBucketStarts(slotStart, slotEnd).map((bucketStart) => ({
+  return spanBucketStarts({ slotStart, slotEnd, kind }).map((bucketStart) => ({
     technicianId,
     bucketStart,
     bucketEnd: new Date(
@@ -678,6 +692,7 @@ async function createReservationBuckets({
     slotEnd: reservation.slotEnd,
     status: reservation.status,
     expiresAt: reservation.holdExpiresAt,
+    kind: reservation.kind,
   });
   try {
     await BucketModel.insertMany(documents, {
@@ -733,6 +748,8 @@ async function ensureReservationLocks(
     if (!reservation || !reservationBlocksAvailability(reservation)) {
       return { repaired: false, reason: "inactive" };
     }
+    // Admin's own time (kind "manual") is not a public slot, so public availability cannot judge it.
+    if (reservation.kind === "manual") return { repaired: false, reason: "manual" };
     const availability = await getAvailability({
       technicianId: reservation.technicianId,
       slotStart: reservation.slotStart,
@@ -1109,6 +1126,8 @@ async function reserveSlotForBooking({
     throw serviceError("BOOKING_INACTIVE", "Canceled or completed bookings cannot be reserved");
   }
   const desiredStart = slotStart || booking.date;
+  // A custom-time visit's reservation is written by moveToCustomTime only; a public 90-minute one here would cut its length.
+  if (booking.manualSchedule) throw manualVisitReserveError();
   if (isFullDayBooking(booking)) {
     return fullDayService().moveFullDayReservation({
       booking,
@@ -1432,6 +1451,256 @@ async function createBookingWithReservation({
         "SLOT_UNAVAILABLE",
         "This time is no longer available"
       );
+    }
+    throw error;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin's own time (kind "manual", "Any time", 2026-11-28)            */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Staff may move a visit to any minute of any day for any length (Reschedule,
+ * "Any time"), outside public hours and inside the booking lead time too.
+ * Public rules are untouched: nothing here runs for a customer, and the
+ * public calendar keeps offering only its own slots. What a custom-time visit
+ * shares with every other visit is the technician lock - an ordinary
+ * reservation document and buckets - so the public calendar never offers
+ * that technician over it.
+ *
+ * A conflict (the technician already has a visit overlapping the new time)
+ * is refused with the list of those visits, and nothing is changed. The check
+ * runs inside the transaction, and the bucket indexes refuse a visit booked in
+ * between, so a technician is never double-booked silently.
+ */
+const MANUAL_MIN_MINUTES = 15;
+const MANUAL_MAX_MINUTES = 24 * 60;
+
+function manualVisitReserveError() {
+  return serviceError(
+    "CUSTOM_TIME_VISIT",
+    "This visit is at a custom time. Change it with Reschedule in Admin (Any time, or Available spots to put it back on an open time)."
+  );
+}
+
+function manualWindow(slotStart, durationMinutes) {
+  const start = new Date(slotStart);
+  const minutes = Math.round(Number(durationMinutes));
+  if (Number.isNaN(start.getTime()) || start.getTime() % 60000 !== 0) {
+    throw serviceError("INVALID_SLOT", "Choose a valid start time", 400);
+  }
+  if (!Number.isFinite(minutes) || minutes < MANUAL_MIN_MINUTES || minutes > MANUAL_MAX_MINUTES) {
+    throw serviceError("INVALID_DURATION", `The length must be ${MANUAL_MIN_MINUTES} minutes to 24 hours`, 400);
+  }
+  return { slotStart: start, slotEnd: new Date(start.getTime() + minutes * 60000), durationMinutes: minutes };
+}
+
+async function activeFixter(technicianId) {
+  if (!mongoose.isValidObjectId(technicianId)) throw serviceError("TECHNICIAN_REQUIRED", "Choose the technician", 400);
+  const technician = await User.findOne({
+    _id: technicianId,
+    role: "employee",
+    isActive: { $ne: false },
+    employeePosition: { $in: ["Fixter", "General Fixter"] },
+  }).lean();
+  if (!technician) throw serviceError("TECHNICIAN_UNAVAILABLE", "That technician is not an active Fixter", 409);
+  return technician;
+}
+
+/**
+ * The technician's visits that overlap [slotStart, slotEnd): every active
+ * reservation (held times and Full Days included), plus any older assigned
+ * booking with no reservation, taken as its 90 minutes. Sorted by start.
+ */
+async function technicianConflicts({ technicianId, slotStart, slotEnd, excludeBookingId = null, session = null, now = new Date() }) {
+  const reservationQuery = BookingSlotReservation.find({
+    technicianId,
+    ...blockingReservationFilter(now),
+    slotStart: { $lt: slotEnd },
+    slotEnd: { $gt: slotStart },
+  }).lean();
+  if (session) reservationQuery.session(session);
+  const reservations = (await reservationQuery).filter(
+    (entry) => !excludeBookingId || String(entry.bookingId) !== String(excludeBookingId)
+  );
+  const bookingIds = reservations.map((entry) => entry.bookingId);
+  const legacyQuery = Booking.find({
+    assignedFixterId: technicianId,
+    slotReservationId: null,
+    date: { $gt: new Date(new Date(slotStart).getTime() - VISIT_DURATION_MINUTES * 60000), $lt: slotEnd },
+  })
+    .select("_id bookingNumber date status name service")
+    .lean();
+  const bookedQuery = bookingIds.length
+    ? Booking.find({ _id: { $in: bookingIds } }).select("_id bookingNumber date status name service").lean()
+    : null;
+  if (session) {
+    legacyQuery.session(session);
+    bookedQuery?.session(session);
+  }
+  const [legacy, booked] = await Promise.all([legacyQuery, bookedQuery || []]);
+  const byId = new Map(booked.map((entry) => [String(entry._id), entry]));
+  const rows = reservations.map((entry) => {
+    const booking = byId.get(String(entry.bookingId));
+    return {
+      bookingId: booking ? String(booking._id) : null,
+      bookingNumber: booking?.bookingNumber || "",
+      customerName: booking?.name || (entry.signInHold ? "Time held for a customer signing in" : ""),
+      service: booking?.service || "",
+      start: entry.slotStart,
+      end: entry.slotEnd,
+      held: entry.status === "held",
+    };
+  });
+  for (const booking of legacy) {
+    if (isTerminalBookingStatus(booking.status)) continue;
+    if (excludeBookingId && String(booking._id) === String(excludeBookingId)) continue;
+    rows.push({
+      bookingId: String(booking._id),
+      bookingNumber: booking.bookingNumber || "",
+      customerName: booking.name || "",
+      service: booking.service || "",
+      start: booking.date,
+      end: new Date(new Date(booking.date).getTime() + VISIT_DURATION_MINUTES * 60000),
+      held: false,
+    });
+  }
+  return rows.sort((a, b) => new Date(a.start) - new Date(b.start));
+}
+
+function technicianConflictError(technician, conflicts) {
+  const error = serviceError(
+    "TECHNICIAN_CONFLICT",
+    `${technician.name || "This technician"} already has ${conflicts.length === 1 ? "a visit" : `${conflicts.length} visits`} at that time. Nothing was changed.`
+  );
+  error.conflicts = conflicts;
+  return error;
+}
+
+/**
+ * Move a booking to Admin's own time: a start to the minute, a length and a
+ * technician, in one transaction on the same booking. A regular visit's own
+ * reservation document becomes kind "manual" (its 90-minute time buckets and
+ * its company seat are given back, the new span's buckets taken); a
+ * custom-time visit is simply moved again. Only the schedule changes: the
+ * booking id, payment, customer details and history stay; this never calls
+ * Stripe. When the technician has anything overlapping, TECHNICIAN_CONFLICT
+ * (with .conflicts) is thrown before any write, and the transaction leaves
+ * the original reservation exactly as it was.
+ */
+async function moveToCustomTime({
+  bookingId,
+  slotStart,
+  durationMinutes,
+  technicianId,
+  outsidePublicHours = null,
+  actorUser = null,
+  createdByType = "admin",
+  assignmentSource = "admin",
+  transactionRunner = runReservationTransaction,
+}) {
+  const window = manualWindow(slotStart, durationMinutes);
+  const technician = await activeFixter(technicianId);
+  try {
+    return await transactionRunner(async (session) => {
+      await releaseExpiredHolds(session);
+      const booking = await Booking.findById(bookingId).session(session);
+      if (!booking) throw serviceError("BOOKING_NOT_FOUND", "Booking not found", 404);
+      if (isTerminalBookingStatus(booking.status)) {
+        throw serviceError("BOOKING_INACTIVE", "This job was canceled or completed, so it cannot be moved or reassigned.");
+      }
+      if (isFullDayBooking(booking)) {
+        throw serviceError("FULL_DAY_NOT_CUSTOM", "A Full Day moves by whole day. Use Available spots.");
+      }
+      const reservation = await activeReservationForBooking(booking._id, session);
+      if (reservation?.status === "held") {
+        throw serviceError("PAYMENT_IN_PROGRESS", "This time is held while the customer pays. Move it once the payment is through.");
+      }
+      if (reservation && reservation.kind === "full_day") {
+        throw serviceError("FULL_DAY_NOT_CUSTOM", "A Full Day moves by whole day. Use Available spots.");
+      }
+      const conflicts = await technicianConflicts({
+        technicianId: technician._id,
+        slotStart: window.slotStart,
+        slotEnd: window.slotEnd,
+        excludeBookingId: booking._id,
+        session,
+      });
+      if (conflicts.length) throw technicianConflictError(technician, conflicts);
+
+      const wasCustom = Boolean(booking.manualSchedule);
+      const oldValue = reservation
+        ? `${booking.assignedFixterName || "Technician"} · ${reservation.slotStart.toISOString()}–${reservation.slotEnd.toISOString()}${reservation.kind === "manual" ? " (custom time)" : ""}`
+        : "None";
+      let target = reservation;
+      if (reservation) {
+        // The same document: its old buckets and company seat go, the new span's buckets come.
+        await deleteReservationBuckets({ reservationId: reservation._id, session });
+        reservation.kind = "manual";
+        reservation.technicianId = technician._id;
+        reservation.slotStart = window.slotStart;
+        reservation.slotEnd = window.slotEnd;
+        await reservation.save({ session });
+      } else {
+        [target] = await BookingSlotReservation.create(
+          [{
+            bookingId: booking._id,
+            technicianId: technician._id,
+            kind: "manual",
+            slotStart: window.slotStart,
+            slotEnd: window.slotEnd,
+            timezone: TIMEZONE,
+            status: "reserved",
+            createdByType,
+            createdBy: actorUser?._id || null,
+          }],
+          { session }
+        );
+      }
+      await ReservationTimeBucket.insertMany(
+        bucketDocuments({
+          technicianId: technician._id,
+          reservationId: target._id,
+          bookingId: booking._id,
+          slotStart: window.slotStart,
+          slotEnd: window.slotEnd,
+          status: target.status,
+          expiresAt: target.holdExpiresAt,
+          kind: "manual",
+        }),
+        { session, ordered: true }
+      );
+
+      resetBookingReminderEmailStateForDateChange(booking, window.slotStart);
+      booking.date = window.slotStart;
+      Object.assign(booking, assignmentFields(technician, target, assignmentSource));
+      booking.manualSchedule = {
+        durationMinutes: window.durationMinutes,
+        outsidePublicHours: outsidePublicHours === null ? Boolean(booking.manualSchedule?.outsidePublicHours) : Boolean(outsidePublicHours),
+        setAt: new Date(),
+        setBy: actorUser?._id || null,
+      };
+      await booking.save({ session });
+      await logReservationAction({
+        bookingId: booking._id,
+        actionType: "reservation_moved",
+        summary: wasCustom ? "Custom-time reservation moved" : "Moved to a custom time (Any time)",
+        actor: historyActor({ actorUser, createdByType }),
+        changes: [{
+          field: "reservation",
+          label: "Reservation",
+          oldValue,
+          newValue: `${technician.name || "Technician"} · ${window.slotStart.toISOString()}–${window.slotEnd.toISOString()} (custom time)`,
+        }],
+        session,
+      });
+      return { booking, reservation: target, technician, wasCustom };
+    });
+  } catch (error) {
+    // Something was booked for this technician in between: say so rather than double-book.
+    if (error?.code === 11000) {
+      throw serviceError("TECHNICIAN_CONFLICT", `${technician.name || "This technician"} was just booked at that time. Check again. Nothing was changed.`);
     }
     throw error;
   }
@@ -1856,6 +2125,24 @@ async function moveReservationForBooking({
       assignmentSource,
     });
   }
+  /*
+   * A custom-time visit ("Any time"). A new technician at the same time keeps
+   * its custom start and length, with the custom-time conflict check
+   * (reassign, a Fixter's "move all jobs", confirm with a technician). A move
+   * to another start is a move to an open time ("Available spots"): it
+   * becomes a normal 90-minute visit again, by the public rules below.
+   */
+  if (booking.manualSchedule && new Date(desiredStart).getTime() === new Date(booking.date).getTime()) {
+    return moveToCustomTime({
+      bookingId: booking._id,
+      slotStart: booking.date,
+      durationMinutes: booking.manualSchedule.durationMinutes || VISIT_DURATION_MINUTES,
+      technicianId,
+      actorUser,
+      createdByType,
+      assignmentSource,
+    });
+  }
   const window = reservationWindow(desiredStart);
   const technician = await User.findOne({
     _id: technicianId,
@@ -1946,6 +2233,10 @@ async function moveReservationForBooking({
       reservation.technicianId = technician._id;
       reservation.slotStart = window.slotStart;
       reservation.slotEnd = window.slotEnd;
+      // Back from a custom time to an open one: a normal 90-minute visit, with its company seat (taken just below).
+      const leftCustomTime = reservation.kind === "manual";
+      if (leftCustomTime) reservation.kind = "visit";
+      if (transactionalBooking.manualSchedule) transactionalBooking.manualSchedule = undefined;
       await applyCapacityBucketMove({
         reservation,
         oldBuckets: oldCapacityBuckets,
@@ -1966,7 +2257,7 @@ async function moveReservationForBooking({
       await logReservationAction({
         bookingId,
         actionType: "reservation_moved",
-        summary: "Reservation moved",
+        summary: leftCustomTime ? "Moved from a custom time to an open time" : "Reservation moved",
         actor: historyActor({ actorUser, createdByType }),
         changes: [
           {
@@ -2283,10 +2574,7 @@ function analyzeReservationBucketAudit({
     ACTIVE_RESERVATION_STATUSES.includes(entry.status)
   )) {
     const expected = new Set(
-      reservationBucketStarts(
-        reservation.slotStart,
-        reservation.slotEnd
-      ).map((value) => value.toISOString())
+      spanBucketStarts(reservation).map((value) => value.toISOString())
     );
     const actual = bucketsByReservation.get(String(reservation._id)) || [];
     const actualStarts = new Set(
@@ -2395,8 +2683,9 @@ function analyzeReservationCapacityBucketAudit({
   const capacityBucketWithoutReservation = [];
   const capacityBucketReservationMismatch = [];
   const staleCapacityBuckets = [];
+  // A custom-time visit (kind "manual") takes no company seat buckets.
   for (const reservation of reservations.filter((entry) =>
-    reservationBlocksAvailability(entry, now)
+    reservationBlocksAvailability(entry, now) && entry.kind !== "manual"
   )) {
     const expected = reservationBucketStarts(
       reservation.slotStart,
@@ -2562,6 +2851,8 @@ async function auditReservationConflicts({ dependencies = {} } = {}) {
   for (const reservation of activeReservations) {
     const booking = bookingById.get(String(reservation.bookingId));
     if (!booking) continue;
+    // Admin's own time ("Any time", kind "manual") is outside public hours on purpose.
+    if (reservation.kind === "manual") continue;
     try {
       const availability = await getAvailability({
         technicianId: reservation.technicianId,
@@ -2611,6 +2902,12 @@ async function auditReservationConflicts({ dependencies = {} } = {}) {
 }
 
 module.exports = {
+  MANUAL_MAX_MINUTES,
+  MANUAL_MIN_MINUTES,
+  manualWindow,
+  moveToCustomTime,
+  spanBucketStarts,
+  technicianConflicts,
   ACTIVE_RESERVATION_STATUSES,
   TERMINAL_BOOKING_STATUSES,
   TIMEZONE,

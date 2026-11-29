@@ -32,6 +32,7 @@ const {
   activeReservationForBooking,
   findEligibleTechnicians,
   moveReservationForBooking,
+  moveToCustomTime,
   reservationEngineEnabled,
   resetBookingReminderEmailStateForDateChange,
 } = require("../utils/slotReservationService");
@@ -500,6 +501,26 @@ function readNewStart(body) {
   throw badRequest("TIME_REQUIRED", "Send slotStart (ISO) or date and time (NY).");
 }
 
+/**
+ * "Any time": a date and a start to the minute (New York), a length (the
+ * visit's own by default) and a technician (the current one by default).
+ */
+function readAnyTime(body, booking, isFullDay) {
+  const { slotStartFor } = require("../utils/admin/adminVisits");
+  const { MANUAL_MIN_MINUTES, MANUAL_MAX_MINUTES } = require("../utils/slotReservationService");
+  if (isFullDay) throw new TransitionError("FULL_DAY_NOT_CUSTOM", "A Full Day moves by whole day. Use Available spots.");
+  if (!reservationEngineEnabled()) throw new TransitionError("ENGINE_OFF", "Any time needs the reservation engine, which is off.");
+  const start = slotStartFor(body.date, body.time);
+  if (!start) throw badRequest("INVALID_TIME", "Enter a valid date and start time (New York).");
+  const durationMinutes = Math.round(Number(body.durationMinutes || booking.manualSchedule?.durationMinutes || 90));
+  if (!Number.isFinite(durationMinutes) || durationMinutes < MANUAL_MIN_MINUTES || durationMinutes > MANUAL_MAX_MINUTES) {
+    throw badRequest("INVALID_DURATION", "The length must be 15 minutes to 24 hours.");
+  }
+  const technicianId = String(body.assignedFixterId || booking.assignedFixterId || "");
+  if (!mongoose.isValidObjectId(technicianId)) throw badRequest("TECHNICIAN_REQUIRED", "Choose the technician.");
+  return { start, durationMinutes, technicianId };
+}
+
 router.post("/jobs/:id/reschedule", auth, ...bookingsAssign, express.json(), async (req, res) => {
   try {
     const body = req.body || {};
@@ -517,19 +538,46 @@ router.post("/jobs/:id/reschedule", auth, ...bookingsAssign, express.json(), asy
         throw new TransitionError("INVALID_TRANSITION", `A ${current} job cannot be rescheduled.`, 409, { currentStatus: current });
       }
       const isFullDay = booking.bookingType === "full_day_visit";
-      const newStart = readNewStart(body);
+      /*
+       * timeMode "any_time" (2026-11-28): staff choose the start to the minute
+       * (New York), the length and the technician, outside the public calendar
+       * and its lead time too. Default is the open times ("Available spots").
+       */
+      const anyTime = body.timeMode === "any_time";
+      const custom = anyTime ? readAnyTime(body, booking, isFullDay) : null;
+      const newStart = anyTime ? custom.start : readNewStart(body);
       if (!isFullDay && newStart.getTime() < Date.now() - 5 * 60 * 1000) throw badRequest("TIME_PASSED", "That time has already passed.");
-      const requestedTech = body.assignedFixterId ? String(body.assignedFixterId) : null;
+      const requestedTech = anyTime ? custom.technicianId : body.assignedFixterId ? String(body.assignedFixterId) : null;
       const previousDate = booking.date;
       const before = bookingSnapshot(booking);
       const sameTime = isFullDay
         ? moment.tz(previousDate, TIMEZONE).format("YYYY-MM-DD") === moment.tz(newStart, TIMEZONE).format("YYYY-MM-DD")
         : new Date(previousDate).getTime() === newStart.getTime();
-      if (sameTime && (!requestedTech || requestedTech === String(booking.assignedFixterId || ""))) {
+      const sameLength = !anyTime || (booking.manualSchedule && Number(booking.manualSchedule.durationMinutes || 90) === custom.durationMinutes);
+      if (sameTime && sameLength && (!requestedTech || requestedTech === String(booking.assignedFixterId || ""))) {
         throw badRequest("NO_CHANGE", "That is already the job's time.");
       }
 
-      if (reservationEngineEnabled()) {
+      if (anyTime) {
+        const { outsidePublicHours } = require("../utils/admin/adminVisits");
+        try {
+          await moveToCustomTime({
+            bookingId: booking._id,
+            slotStart: custom.start,
+            durationMinutes: custom.durationMinutes,
+            technicianId: custom.technicianId,
+            outsidePublicHours: await outsidePublicHours(custom.start, custom.durationMinutes),
+            actorUser: req.accessUser,
+            createdByType: "admin",
+            assignmentSource: req.accessRole === "admin" ? "admin" : "general_fixter",
+          });
+        } catch (error) {
+          if (error?.code === "TECHNICIAN_CONFLICT") {
+            throw new TransitionError("TECHNICIAN_CONFLICT", error.message, 409, { conflicts: error.conflicts || [] });
+          }
+          throw error;
+        }
+      } else if (reservationEngineEnabled()) {
         let technicianId = requestedTech;
         if (!technicianId && !isFullDay) {
           const options = await findEligibleTechnicians({
@@ -589,6 +637,7 @@ router.post("/jobs/:id/reschedule", auth, ...bookingsAssign, express.json(), asy
           bookingNumber: after.bookingNumber,
           previousDate,
           newDate: after.date,
+          ...(anyTime ? { customTime: true, durationMinutes: custom.durationMinutes } : {}),
           fixterBefore: before.assignedFixterName || "",
           fixterAfter: after.assignedFixterName || "",
           notifications: notifications.map((n) => `${n.purpose}:${n.channel}:${n.status}`),

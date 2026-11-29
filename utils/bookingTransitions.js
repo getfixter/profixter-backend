@@ -455,7 +455,21 @@ async function doReinstate({ req, booking, before, expectedUpdatedAt, assignedFi
 
   // Availability first: nothing changes if the time can no longer be honoured.
   let technicianId = assignedFixterId || null;
-  if (engine && booking.bookingType !== "full_day_visit") {
+  if (engine && booking.manualSchedule) {
+    /*
+     * A custom-time visit ("Any time") comes back at its own time and length,
+     * with the technician it had (a cancel clears the assignment, so the last
+     * reservation says who). The public calendar does not judge it; the move
+     * below refuses the technician's overlapping visits and puts it all back.
+     */
+    if (!technicianId) technicianId = booking.assignedFixterId ? String(booking.assignedFixterId) : null;
+    if (!technicianId) {
+      const BookingSlotReservation = require("../models/BookingSlotReservation");
+      const last = await BookingSlotReservation.findOne({ bookingId: booking._id }).sort({ updatedAt: -1 }).select("technicianId").lean();
+      technicianId = last?.technicianId ? String(last.technicianId) : null;
+    }
+    if (!technicianId) throw new TransitionError("TECHNICIAN_REQUIRED", "Choose the Fixter for this custom-time visit.");
+  } else if (engine && booking.bookingType !== "full_day_visit") {
     const options = await findEligibleTechnicians({ slotStart: booking.date, excludeBookingId: booking._id });
     const availableIds = new Set(options.available.map((t) => String(t.id)));
     if (technicianId && !availableIds.has(String(technicianId))) {
@@ -508,7 +522,12 @@ async function doReinstate({ req, booking, before, expectedUpdatedAt, assignedFi
           $pop: { statusHistory: 1 },
         }
       ).catch(() => {});
-      throw new TransitionError(error?.code || "SLOT_UNAVAILABLE", error?.message || "The time could not be reserved again.", error?.statusCode && error.statusCode < 500 ? error.statusCode : 409);
+      throw new TransitionError(
+        error?.code || "SLOT_UNAVAILABLE",
+        error?.message || "The time could not be reserved again.",
+        error?.statusCode && error.statusCode < 500 ? error.statusCode : 409,
+        Array.isArray(error?.conflicts) ? { conflicts: error.conflicts } : {}
+      );
     }
   } else if (assignedFixterId) {
     await Booking.updateOne({ _id: claimed._id }, { $set: await resolveAssignmentFields(assignedFixterId) });

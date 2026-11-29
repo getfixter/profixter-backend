@@ -98,6 +98,24 @@ const BookingSchema = new mongoose.Schema({
    */
   adminGuest: { type: Boolean, default: false },
   /*
+   * A visit staff put at a time of their own choosing (Admin reschedule,
+   * "Any time", 2026-11-28): any minute, any length, outside public hours
+   * too. Its BookingSlotReservation has kind "manual". Unset again when the
+   * visit is moved back to an open time ("Available spots").
+   */
+  manualSchedule: {
+    type: new mongoose.Schema(
+      {
+        durationMinutes: { type: Number, default: 90 },
+        outsidePublicHours: { type: Boolean, default: false },
+        setAt: { type: Date, default: null },
+        setBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+      },
+      { _id: false }
+    ),
+    default: undefined,
+  },
+  /*
    * Booked AND paid (One-Time or Full Day) by somebody with no account, on the
    * website (routes/guestBookings.js). Like adminGuest, the contact fields and
    * address here are the whole record of them until somebody proves the phone
