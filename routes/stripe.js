@@ -34,6 +34,7 @@ function getClientIp(req) {
 }
 
 const { browserIdsFrom } = require("../utils/metaBrowserIds");
+const { funnelFromBody, funnelMetadata, recordServerEvent } = require("../utils/analytics/funnelEvents");
 
 function getCookie(req, name) {
   const cookie = req.headers.cookie || "";
@@ -248,13 +249,22 @@ router.post("/create-checkout-session", auth, async (req, res) => {
         firstVisitMetadata.firstVisitDraftId = String(firstVisitDraft._id);
       }
     }
+    /*
+     * The membership funnel's pseudonymous session (utils/analytics/funnelEvents):
+     * carried on the Stripe session and subscription as pf_*, so the webhook's
+     * verified payment joins the visit that led to it. Nothing personal.
+     */
+    const funnel = funnelFromBody(req.body?.funnel);
+    const funnelMeta = funnelMetadata(funnel);
+    const returnTo = String(req.body?.returnTo || "");
     const { session, eventId, trialEndUnix, welcomeOfferApplied } = await openMembershipCheckout({
       userId: req.user.id,
       plan,
       billingCycle,
       addressId,
       welcomeOffer,
-      ...(firstVisit ? { metadata: firstVisitMetadata, expiresAt: checkoutExpiry() } : {}),
+      ...(firstVisit || funnel ? { metadata: { ...firstVisitMetadata, ...funnelMeta } } : {}),
+      ...(firstVisit ? { expiresAt: checkoutExpiry() } : {}),
       /*
        * Started from Book a Handyman: the confirmation page still runs (it
        * fires the Subscribe the ad accounts count) and then hands the
@@ -265,7 +275,18 @@ router.post("/create-checkout-session", auth, async (req, res) => {
        * lands on the same confirmation, which finishes the visit in Book a
        * Handyman; only a canceled page goes back to the welcome flow it came from.
        */
-      ...(["handyman", "welcome"].includes(String(req.body?.returnTo || ""))
+      /*
+       * The membership homepage's purchase path (/join, 2026-12): the confirmation
+       * page shows the membership and the first visit together; a canceled page
+       * goes back to the review step with everything kept.
+       */
+      ...(returnTo === "join"
+        ? {
+            successUrl: `${CLIENT_URL}/confirmationpage?session_id={CHECKOUT_SESSION_ID}&next=join`,
+            cancelUrl: `${CLIENT_URL}/join?step=review&canceled=1`,
+          }
+        : {}),
+      ...(["handyman", "welcome"].includes(returnTo)
         ? {
             successUrl: `${CLIENT_URL}/confirmationpage?session_id={CHECKOUT_SESSION_ID}&next=handyman`,
             cancelUrl: String(req.body?.returnTo) === "welcome" ? `${CLIENT_URL}/start?canceled=membership` : `${CLIENT_URL}/book/handyman?canceled=membership`,
@@ -282,6 +303,16 @@ router.post("/create-checkout-session", auth, async (req, res) => {
       },
     });
     if (firstVisitHoldToken) await tagHoldWithCheckout(firstVisitHoldToken, session.id).catch(() => null);
+    // A Stripe page actually exists now: the funnel's checkout_started, once per page.
+    await recordServerEvent({
+      name: "checkout_started",
+      sid: funnel?.sid || null,
+      checkoutSessionId: session.id,
+      plan: String(plan || "").toLowerCase(),
+      cycle: String(billingCycle || "monthly").toLowerCase(),
+      test: !!funnel?.test || session.livemode === false,
+      dedupeKey: `checkout_started|${session.id}`,
+    });
     if (firstVisitDraft) await attachDraftToCheckout(firstVisitDraft, { checkoutSessionId: session.id, holdToken: firstVisitHoldToken });
     return res.status(200).json({
       url: session.url,

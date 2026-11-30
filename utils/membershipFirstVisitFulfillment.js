@@ -196,6 +196,10 @@ async function needsAdmin(draft, reason, { user, home }) {
     { new: true }
   );
   if (!fresh) return Draft.findById(draft._id);
+  // The funnel log: a paid first visit that could not be booked (Admin takes it from here).
+  require("./analytics/funnelEvents")
+    .recordServerEvent({ name: "first_visit_failed", checkoutSessionId: draft.checkoutSessionId || null, code: reason, dedupeKey: `first_visit_failed|${draft._id}` })
+    .catch(() => null);
   const when = new Date(draft.slotStart).toLocaleString("en-US", { timeZone: TZ, weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
   const why = {
     slot_unavailable: "the time they chose was taken before the payment came through",
@@ -369,6 +373,14 @@ async function fulfillFirstVisitDraft(draftId, { now = new Date() } = {}) {
       { new: true }
     );
     log("info", "first_visit_booked", { draftId: String(draft._id), bookingId: String(booking._id) });
+    // The funnel's last milestone: the paid visit is on the calendar at the time they chose.
+    await require("./analytics/funnelEvents").recordServerEvent({
+      name: "first_visit_confirmed",
+      checkoutSessionId: draft.checkoutSessionId || null,
+      plan: String(subscription.subscriptionType || "").toLowerCase(),
+      cycle: subscription.billingCycle || null,
+      dedupeKey: `first_visit_confirmed|${draft._id}`,
+    });
     await sendBookingNotices({ booking, user, home });
     return booked;
   } catch (error) {
@@ -423,7 +435,15 @@ async function firstVisitDraftView(draftId, userId) {
   };
 }
 
+/** The same view, found by the Stripe checkout that paid for it (the confirmation page has only the session id). */
+async function firstVisitDraftViewBySession(checkoutSessionId, userId) {
+  if (!/^cs_(live|test)_[A-Za-z0-9_]{10,200}$/.test(String(checkoutSessionId || ""))) return null;
+  const draft = await Draft.findOne({ checkoutSessionId: String(checkoutSessionId), user: userId }).select("_id").lean();
+  return draft ? firstVisitDraftView(draft._id, userId) : null;
+}
+
 module.exports = {
+  firstVisitDraftViewBySession,
   createFirstVisitDraft,
   draftForCheckout,
   attachDraftToCheckout,

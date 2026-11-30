@@ -135,6 +135,14 @@ router.get("/last-purchase-by-session", async (req, res) => {
 
     const user = await User.findOne({ "lastPurchase.stripeSessionId": sessionId }).select("lastPurchase");
     if (!user || !user.lastPurchase) return res.status(404).json({ ok: false });
+    /*
+     * Only a verified NEW paid membership is a conversion (utils/analytics/
+     * membershipConversion). A renewal-like restart, staff sale, $0 start or
+     * test payment answers 404, so the browser's Subscribe / GA4 copy never fires.
+     * Checkouts from before the verdict existed carry none and behave as before.
+     */
+    const conversion = user.lastPurchase.conversion || null;
+    if (conversion && conversion !== "new_paid") return res.status(404).json({ ok: false });
 
     return res.json({
       ok: true,
@@ -271,9 +279,11 @@ router.get("/membership-by-session", proofLimiter, optionalAuth, async (req, res
       user: req.user._id,
       status: "active",
     })
-      .select("subscriptionType billingCycle")
+      .select("subscriptionType billingCycle acquisition")
       .lean();
     if (!subscription) return noProof(res);
+    // A stored verdict other than a new paid membership is no conversion (utils/analytics/membershipConversion).
+    if (!require("../utils/analytics/membershipConversion").countsAsConversion(subscription)) return noProof(res);
 
     const session = await paidCustomerSession(sessionId);
     if (!session || session.mode !== "subscription") return noProof(res);
@@ -600,6 +610,44 @@ router.post("/visit", visitLimiter, async (req, res) => {
     await SiteVisitor.updateOne({ visitorId }, { $setOnInsert: doc }, { upsert: true });
   } catch (error) {
     if (error?.code !== 11000) console.warn("Visit record failed:", error.message);
+  }
+  return res.status(204).end();
+});
+
+/**
+ * The membership funnel's events (models/FunnelEvent, utils/analytics/funnelEvents).
+ *
+ * A batch of up to 20 events from one pseudonymous session. Public and always
+ * 204, like /step: an off-site page in production is ignored, bots are
+ * ignored, and everything in the body is allowlisted. What the browser cannot
+ * be trusted to say is decided here: the device category (from the user
+ * agent, which is not stored) and whether this is test activity - a request
+ * with no Origin in production (not a browser), a non-production backend, or a
+ * signed-in staff account. Test rows are kept, flagged, and left out of every
+ * report.
+ */
+const eventLimiter = rateLimit({
+  limit: 120,
+  windowMs: 10 * 60 * 1000,
+  keyResolver: (req) => clientIp(req) || null,
+});
+const STAFF_ADMIN_EMAIL = String(process.env.ADMIN_EMAIL || "").toLowerCase();
+
+router.post("/event", eventLimiter, optionalAuth, async (req, res) => {
+  if (fromOffSitePage(req)) return res.status(204).end();
+  try {
+    const { browserEventDocs, insertEvents } = require("../utils/analytics/funnelEvents");
+    let testReason = null;
+    if (process.env.NODE_ENV !== "production") testReason = "non_production";
+    else if (!req.headers.origin) testReason = "no_origin";
+    if (!testReason && req.user?._id) {
+      const u = await User.findById(req.user._id).select("role email").lean();
+      if (u && (u.role === "employee" || u.role === "admin" || (STAFF_ADMIN_EMAIL && String(u.email || "").toLowerCase() === STAFF_ADMIN_EMAIL))) testReason = "staff";
+    }
+    const docs = browserEventDocs(req.body, { userAgent: req.headers["user-agent"] || "", testReason });
+    await insertEvents(docs);
+  } catch (error) {
+    console.warn("Funnel event failed:", error.message);
   }
   return res.status(204).end();
 });

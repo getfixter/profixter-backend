@@ -1357,6 +1357,14 @@ router.post(
   }
 );
 
+/* The same, found by the Stripe checkout that paid for it: the membership homepage's confirmation has only the session id. */
+router.get("/first-visit-draft/by-session/:sessionId", auth, async (req, res) => {
+  const { firstVisitDraftViewBySession } = require("../utils/membershipFirstVisitFulfillment");
+  const view = await firstVisitDraftViewBySession(req.params.sessionId, req.user.id);
+  if (!view) return res.status(404).json({ message: "Not found" });
+  return res.json(view);
+});
+
 /* Where the customer's first visit stands (the success page shows this; it never books anything). */
 router.get("/first-visit-draft/:id", auth, async (req, res) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ message: "Not found" });

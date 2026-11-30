@@ -273,6 +273,8 @@ const UserSchema = new mongoose.Schema(
       /* The id the browser must reuse so Meta counts one conversion, not two. */
       eventId: { type: String, default: null },
       billingCycle: { type: String, default: null },
+      /* The webhook's verdict (utils/analytics/membershipConversion): only "new_paid" is reported as a conversion. */
+      conversion: { type: String, default: null },
       addressId: { type: mongoose.Schema.Types.ObjectId, default: null },
       /* Meta's own identifiers, stored raw because Meta requires them raw. */
       fbp: { type: String, default: null },

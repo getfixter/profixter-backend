@@ -1,5 +1,7 @@
 const adminSubjects = require("../utils/adminSubjects");
 const metaCapi = require("../utils/metaCapi");
+const { recordServerEvent } = require("../utils/analytics/funnelEvents");
+const { recordMembershipPayment, chargedCents } = require("../utils/analytics/membershipConversion");
 const crypto = require("crypto");
 const mongoose = require("mongoose");
 const User = require("../models/User");
@@ -1796,6 +1798,18 @@ async function handleCheckoutCompleted(session, eventId, eventCreated = null) {
     if (error?.code !== HOME_ALREADY_ACTIVE) throw error;
     // Covered already; the new subscription is a second bill for the same home.
     await alertIfHomeBilledTwice({ user, subscription: error.existing, stripeSubscription });
+    // In the funnel log, so a second bill is visible and never counted as a new membership.
+    await recordServerEvent({
+      name: "membership_paid",
+      sid: session.metadata?.pf_sid || null,
+      checkoutSessionId: session.id,
+      plan: session.metadata?.plan,
+      cycle: session.metadata?.billingCycle,
+      kind: "second_bill",
+      amountCents: chargedCents(session),
+      test: session.livemode === false,
+      dedupeKey: `membership_paid|${session.id}`,
+    });
     // A free-visit conversion paid this way is never converted on a second bill: the owner is told.
     if (freeVisitConversion.isConversionSession(session)) {
       await freeVisitConversion.handleConversionPaid(session, { duplicateMembership: true }).catch((e) =>
@@ -1833,6 +1847,14 @@ async function handleCheckoutCompleted(session, eventId, eventCreated = null) {
       logWebhook("error", "free_visit_conversion_deferred", { stripeSessionId: session.id, message: String(error?.message || error).slice(0, 200) });
     }
   }
+
+  /*
+   * Is this a NEW PAID MEMBERSHIP? (utils/analytics/membershipConversion, 2026-12)
+   * Decided once from Stripe's session and our records, stored on the
+   * Subscription and in the funnel log. Only "new_paid" is reported to Meta
+   * below and proven to the confirmation page's browser conversions.
+   */
+  const verdict = await recordMembershipPayment({ session, user, subscription });
 
   const plan = String(subscription.subscriptionType || "").toLowerCase();
   const billingCycle = subscription.billingCycle || "monthly";
@@ -1873,6 +1895,7 @@ async function handleCheckoutCompleted(session, eventId, eventCreated = null) {
           createdAt: now,
           addressId: subscription.addressId || null,
           billingCycle,
+          conversion: verdict.kind,
         },
       },
     }
@@ -1920,6 +1943,7 @@ async function handleCheckoutCompleted(session, eventId, eventCreated = null) {
    * reused it), and a staff sale is not reported at all.
    */
   if (soldByStaff(session)) logStaffSaleSkipped(session, "Subscribe");
+  else if (verdict.kind !== "new_paid") logWebhook("info", "meta_subscribe_not_a_new_membership", { stripeSessionId: session.id, kind: verdict.kind });
   else await metaCapi.send({
     eventName: "Subscribe",
     eventId: metaEventId,
@@ -2746,6 +2770,15 @@ module.exports = async (req, res) => {
            * throws, so it cannot fail this event.
            */
           await proposeCheckoutRecovery(event.data.object, findUserForStripeObject);
+          await recordServerEvent({
+            name: "checkout_expired",
+            sid: event.data.object?.metadata?.pf_sid || null,
+            checkoutSessionId: event.data.object.id,
+            plan: event.data.object?.metadata?.plan,
+            cycle: event.data.object?.metadata?.billingCycle,
+            test: event.data.object?.livemode === false,
+            dedupeKey: `checkout_expired|${event.data.object.id}`,
+          });
           // Booked before paying (utils/membershipFirstVisit): the visit time held for this page goes back on the calendar.
           const holdId = event.data.object?.metadata?.firstVisitHoldId;
           if (holdId) await releaseCheckoutHold({ holdId, checkoutSessionId: event.data.object.id });
@@ -2822,6 +2855,25 @@ module.exports = async (req, res) => {
 
       case "invoice.payment_failed":
         syncResult = await handleInvoicePaymentFailed(event.data.object);
+        /*
+         * A declined card on a NEW membership's first invoice (the Stripe page
+         * keeps the customer there to try another card): one funnel row per
+         * invoice, joined to the checkout's session through the subscription's
+         * pf_sid. Renewals (billing_reason subscription_cycle) are not funnel events.
+         */
+        if (event.data.object?.billing_reason === "subscription_create") {
+          const inv = event.data.object;
+          const subMeta = inv.subscription_details?.metadata || inv.parent?.subscription_details?.metadata || {};
+          await recordServerEvent({
+            name: "payment_failed",
+            sid: subMeta.pf_sid || null,
+            plan: subMeta.plan,
+            cycle: subMeta.billingCycle,
+            code: "card_declined",
+            test: inv.livemode === false,
+            dedupeKey: `payment_failed|${inv.id}|${inv.attempt_count || 1}`,
+          });
+        }
         break;
 
       case "invoice.payment_action_required":

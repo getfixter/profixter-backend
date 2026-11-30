@@ -1326,6 +1326,16 @@ async function upsertSubscriptionRecordFromStripe({
   subscription.pendingStripePriceId = pendingChange.pendingStripePriceId;
   subscription.pendingChangeEffectiveDate = pendingChange.pendingChangeEffectiveDate;
   subscription.planPrice = getPlanPrice(plan, billingCycle);
+  /*
+   * A Stripe subscription is paid, never complimentary. A checkout opened before
+   * the owner granted a complimentary membership and paid afterwards adopts
+   * that record (the query above); it used to keep the grant's reason and date,
+   * so the paid membership still read as complimentary. The grant itself stays
+   * in the Admin activity log.
+   */
+  if (subscription.paymentMethod === "complimentary" || subscription.complimentary?.grantedAt) {
+    subscription.complimentary = { reason: "", grantedBy: null, grantedByName: "", grantedAt: null };
+  }
   subscription.paymentMethod = "card";
 
   try {

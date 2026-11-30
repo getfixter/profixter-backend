@@ -37,6 +37,22 @@ router.get("/", async (req, res) => {
   }
 });
 
+/*
+ * The membership funnel (utils/analytics/membershipFunnelReport): the last 7
+ * or 14 complete New York days from the session-linked event log. Pseudonymous
+ * counts only - no customer appears in it.
+ */
+router.get("/membership-funnel", async (req, res) => {
+  try {
+    const { buildMembershipFunnelReport } = require("../utils/analytics/membershipFunnelReport");
+    const days = [7, 14, 30].includes(Number(req.query.days)) ? Number(req.query.days) : 7;
+    res.json(await buildMembershipFunnelReport({ days }));
+  } catch (error) {
+    console.error("Membership funnel failed:", error);
+    res.status(500).json({ message: "The membership funnel is temporarily unavailable." });
+  }
+});
+
 router.get("/list", async (req, res) => {
   try {
     const list = await buildList({

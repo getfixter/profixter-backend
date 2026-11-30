@@ -86,6 +86,8 @@ const P = {
   fullDay: path.join(FRONTEND, "app", "components", "booking", "FullDayVisitPanel.tsx"),
   smsPrefs: path.join(FRONTEND, "app", "components", "account", "SmsPreferences.tsx"),
   handyman: path.join(FRONTEND, "app", "components", "booking4", "HandymanBooker.tsx"),
+  /* The membership homepage's purchase path (/join, 2026-12). */
+  join: path.join(FRONTEND, "app", "components", "join", "MembershipJoin.tsx"),
   guestForm: path.join(FRONTEND, "app", "components", "booking4", "FreeVisitForm.tsx"),
   guestRoute: path.join(__dirname, "..", "routes", "freeVisitRequests.js"),
 };
@@ -623,6 +625,8 @@ async function main() {
       [P.fullDay, ["await bookIncludedFullDay(", "await createFullDayCheckout("], "onClick={submit}"],
       /* Book a Handyman (CX4): member visit, one-time checkout, membership checkout. */
       [P.handyman, ["await createBooking(", "await createOneTimeVisitCheckout(", 'await API.post("/api/stripe/checkout/create-checkout-session"'], 'data-action="book-handyman"'],
+      /* /join: the membership checkout only. */
+      [P.join, ['await API.post("/api/stripe/checkout/create-checkout-session"'], 'data-action="join-pay"'],
     ]) {
       /*
        * Raw source, not readMarkup: FreeVisitBooker has accept="image/*", and

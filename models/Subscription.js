@@ -168,6 +168,24 @@ const SubscriptionSchema = new mongoose.Schema(
       grantedByName: { type: String, default: "" },
       grantedAt: { type: Date, default: null },
     },
+    /*
+     * How this membership began, decided once by the Stripe webhook from the
+     * checkout that created it (utils/analytics/membershipConversion). kind
+     * "new_paid" is the only one counted as a new paid membership and the only
+     * one reported to Meta, GA4 or ChatGPT Ads: a live, card-paid, customer
+     * (not staff) checkout with a charge above zero, by an account that never
+     * had a paid membership before. Everything else says why it is not one
+     * (returning, staff_sale, staff_account, zero_charge, unpaid, test).
+     * Records from before 2026-12 have none.
+     */
+    acquisition: {
+      kind: { type: String, default: null },
+      checkoutSessionId: { type: String, default: null },
+      amountCents: { type: Number, default: null },
+      funnelSessionId: { type: String, default: null },
+      homepageVersion: { type: String, default: null },
+      verifiedAt: { type: Date, default: null },
+    },
     renewalAttempts: { type: Number, default: 0 },
     planPrice: { type: Number, default: 0 },
     paymentMethod: { type: String, default: "card" },

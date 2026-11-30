@@ -144,6 +144,8 @@ const SUITES = [
   "test_admin_jobs_integration.js",
   // Reschedule "Any time": a calendar booking to a custom minute in one move; a conflict changes nothing (in-memory replica set).
   "test_admin_reschedule_any_time_integration.js",
+  // Membership funnel: session-linked events, the new-paid-membership verdict, Meta/proof gating, the 7/14-day report (in-memory Mongo, Stripe faked).
+  "test_membership_funnel.js",
   // Admin redesign (BE-CUST): confirmed plan changes, cancellation, complimentary, legacy refusals, no N+1 (in-memory Mongo, Stripe faked).
   "test_admin_customer_membership.js",
   // Block enforced at every booking/request/checkout entry point by account, email and phone; unblock keeps history.
