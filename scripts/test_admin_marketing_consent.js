@@ -50,6 +50,12 @@ async function check(name, fn) {
 }
 
 const AFTERNOON = new Date("2026-10-31T17:30:00Z"); // 1:30 PM New York
+/*
+ * Links sent at AFTERNOON are opened ten minutes later on the same clock. Read
+ * with the real clock they expired 30 days after AFTERNOON (2026-11-30), which
+ * failed this suite on main for no change in the product.
+ */
+const READ_AT = new Date(AFTERNOON.getTime() + 10 * 60 * 1000);
 const admin = { _id: new mongoose.Types.ObjectId(), name: "Owner" };
 const req = { headers: { "user-agent": "TestBrowser/1.0", "x-forwarded-for": "203.0.113.9" }, ip: "203.0.113.9" };
 
@@ -208,12 +214,12 @@ async function main() {
       assert.match(mail.text, /ending in \d{4}/);
       const token = linkIn(mail);
 
-      const view = await describeConfirmation(token);
+      const view = await describeConfirmation(token, READ_AT);
       assert.strictEqual(view.confirmed, false);
       assert.strictEqual(view.phoneLast4, u.phone.slice(-4));
       assert.strictEqual(marketingSmsBasis(await fresh(u._id)).status, "needs_confirmation", "opening the page changes nothing");
 
-      const done = await confirmSmsMarketing({ token, req });
+      const done = await confirmSmsMarketing({ token, req, now: READ_AT });
       assert.deepStrictEqual(done, { confirmed: true, already: false });
       const prefs = (await fresh(u._id)).smsPreferences;
       assert.strictEqual(prefs.marketingConsentSource, "sms_confirm_link");
@@ -224,7 +230,7 @@ async function main() {
       assert.strictEqual(evs[1].consentVersion, "sms_marketing.confirm_link.v1");
       assert.strictEqual(evs[1].ip, "203.0.113.9");
       assert.strictEqual(evs[1].userAgent, "TestBrowser/1.0");
-      assert.deepStrictEqual(await confirmSmsMarketing({ token, req }), { confirmed: true, already: true }, "pressing twice is harmless");
+      assert.deepStrictEqual(await confirmSmsMarketing({ token, req, now: READ_AT }), { confirmed: true, already: true }, "pressing twice is harmless");
     });
 
     await check("confirmation link: not resent within 20 hours; not sent when already qualifying, unsubscribed or stopped", async () => {
@@ -247,7 +253,7 @@ async function main() {
       await setCommunicationPreference({ userId: u._id, key: "marketing.sms", enabled: true, admin });
       const token = createConfirmToken(u._id, u.phone);
       await SmsOptOut.create({ phone: u.phone, scope: "all", optedOutAt: new Date(), source: "carrier_keyword" });
-      await assert.rejects(confirmSmsMarketing({ token, req }), (e) => e.code === "STOPPED");
+      await assert.rejects(confirmSmsMarketing({ token, req, now: READ_AT }), (e) => e.code === "STOPPED");
       const v = await customer();
       await SmsOptOut.create({ phone: v.phone, scope: "all", optedOutAt: new Date(), source: "carrier_keyword" });
       await assert.rejects(setCommunicationPreference({ userId: v._id, key: "marketing.sms", enabled: true, admin }), (e) => e.code === "LOCKED_STOPPED");
@@ -273,7 +279,7 @@ async function main() {
       const u = await customer({ legacy: true });
       await setCommunicationPreference({ userId: u._id, key: "marketing.sms", enabled: true, admin });
       await registered(() => requestSmsConfirmation({ userId: u._id, admin, sendPromo: fakeEmail, now: AFTERNOON }));
-      await confirmSmsMarketing({ token: linkIn(emails[emails.length - 1]), req });
+      await confirmSmsMarketing({ token: linkIn(emails[emails.length - 1]), req, now: READ_AT });
       assert.strictEqual(await registered(() => marketingOk(u._id)), true);
       const v = await customer({ legacy: true });
       await setCommunicationPreference({ userId: v._id, key: "marketing.sms", enabled: true, admin });

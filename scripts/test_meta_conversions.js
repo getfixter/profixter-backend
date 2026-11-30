@@ -113,7 +113,8 @@ const user = { _id: "u1", userId: "1001", email: "a@example.test", phone: "63155
   await check("uses this session's event id, browser ids and charged value; skips staff sales", () => {
     const src = fs.readFileSync(path.join(__dirname, "..", "routes", "webhook.js"), "utf8").replace(/\r\n/g, "\n");
     assert.ok(src.includes("const metaEventId = session.metadata?.eventId || `sess_${session.id}`;"));
-    assert.ok(src.includes('if (soldByStaff(session)) logStaffSaleSkipped(session, "Subscribe");\n  else await metaCapi.send({\n    eventName: "Subscribe",\n    eventId: metaEventId,'));
+    // 2026-12: only a verified new paid membership is reported (utils/analytics/membershipConversion).
+    assert.ok(src.includes('if (soldByStaff(session)) logStaffSaleSkipped(session, "Subscribe");\n  else if (verdict.kind !== "new_paid") logWebhook("info", "meta_subscribe_not_a_new_membership", { stripeSessionId: session.id, kind: verdict.kind });\n  else await metaCapi.send({\n    eventName: "Subscribe",\n    eventId: metaEventId,'));
     assert.ok(src.includes("      value: chargedValue,"));
     assert.ok(src.includes("    fbp: session.metadata?.fbp || prevLP.fbp,"));
     assert.ok(!src.includes("eventId: prevLP.eventId"), "never the previous checkout's id");
