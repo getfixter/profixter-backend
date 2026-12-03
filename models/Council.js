@@ -84,7 +84,7 @@ const decisionSchema = new mongoose.Schema(
     resolution: { choice: String, by: String, at: Date, note: String },
     dedupeKey: { type: String, default: null, index: true },
     /*
-     * WHERE AN OPEN RECORD STANDS (utils/council/inbox.js). Only "needs_you"
+     * WHERE AN OPEN RECORD STOOD (the Council inbox, retired 2026-12-03). Only "needs_you"
      * is the owner's inbox and badge; the rest keep working without them:
      *   needs_you  the owner can and should act now
      *   waiting    a knight is revising it, or the owner asked to wait

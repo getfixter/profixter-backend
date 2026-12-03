@@ -101,13 +101,5 @@ test("no ads_management credential or configuration exists", () => {
   assert.ok(!/^META_ADS_MANAGE/m.test(example));
 });
 
-test("no agent can propose an advertising action or holds an advertising tool", () => {
-  const { AGENTS } = require("../utils/agents/definitions");
-  const { PROHIBITED_ACTION_PATTERNS } = require("../utils/growth/actionRegistry");
-  for (const a of Object.values(AGENTS)) {
-    for (const t of a.allowedActions || []) assert.ok(!PROHIBITED_ACTION_PATTERNS.some((re) => re.test(t)), `${a.name} may propose ${t}`);
-    for (const t of a.tools) assert.ok(!/budget|pause|campaign_|ad_?set|bid/i.test(t), `${a.name} has tool ${t}`);
-  }
-});
 
 console.log(`\n${passed} passed`);

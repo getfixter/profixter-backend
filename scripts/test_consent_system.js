@@ -336,14 +336,8 @@ async function main() {
     assert.strictEqual(await MarketingSend.countDocuments(), 0);
   });
 
-  console.log("Marcus");
 
-  await test("Marcus's audience counts use the send-path rules (a STOP is not counted as text opt-in)", async () => {
-    const { reengagementAudiences } = require("../utils/agents/marketingData");
-    const out = await reengagementAudiences();
-    assert.ok(out.audiences && out.rules, "still answers");
-    assert.doesNotMatch(JSON.stringify(out), /@homeowner-mail.net|\+1631/);
-  });
+
 
   server.close();
   await mongoose.disconnect();

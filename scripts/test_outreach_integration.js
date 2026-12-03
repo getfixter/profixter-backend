@@ -16,8 +16,6 @@ const AnalyticsState = require("../models/AnalyticsState");
 const User = require("../models/User");
 const audience = require("../utils/outreach/audience");
 const { syncOutreachOnce } = require("../jobs/conversations");
-const { TOOL_DEFS } = require("../utils/agents/tools");
-const { AGENTS } = require("../utils/agents/definitions");
 
 /* Fake GoHighLevel contact search: two pages, then empty. */
 const calls = [];
@@ -107,18 +105,7 @@ async function main() {
     assert.ok((await AnalyticsState.findOne({ key: "outreach:sync-cursor" }).lean()).value.completedAt);
   });
 
-  await test("the agent sees counts only", async () => {
-    const s = JSON.stringify(await audience.audienceSummary());
-    assert.match(s, /"eligible":2/);
-    assert.ok(!/Main St|example\.com|Home1/.test(s), s);
-  });
 
-  await test("postcards are the owner's: no agent has any mail tool, and no mail tool exists", async () => {
-    for (const name of ["plan_mail_wave", "list_mail_waves", "get_outreach_audience"]) assert.ok(!(name in TOOL_DEFS), name);
-    for (const a of Object.values(AGENTS)) for (const t of a.tools) assert.ok(!/mail_wave|outreach_audience|postcard/i.test(t), `${a.name}: ${t}`);
-    assert.match(AGENTS.outreach.instructions, /No postcards or mail \(the owner's own project\)/);
-    assert.strictEqual(await OutreachWave.countDocuments({}), 0);
-  });
 
   await test("wave results count registrations and first free visits by tracked code", async () => {
     const Booking = require("../models/Booking");
@@ -128,10 +115,6 @@ async function main() {
     assert.deepStrictEqual(await audience.waveResults("w261010ab"), { registrations: 1, firstFreeVisits: 1 });
   });
 
-  await test("the outreach agent has no messaging, booking or action powers", async () => {
-    assert.deepStrictEqual(AGENTS.outreach.allowedActions, []);
-    for (const t of AGENTS.outreach.tools) assert.ok(!/send_|propose_action|(^|_)book|calendar|bulk/.test(t), t);
-  });
 
   await mongoose.disconnect();
   await mongo.stop();

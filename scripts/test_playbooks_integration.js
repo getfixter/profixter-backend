@@ -43,7 +43,49 @@ const GrowthAction = require("../models/GrowthAction");
 require("../utils/growth/actions");
 const engine = require("../utils/growth/actionEngine");
 const { proposePlaybookEmails } = require("../utils/growth/actions/playbookEmail");
-const { TOOL_DEFS } = require("../utils/agents/tools");
+/*
+ * How a playbook draft was saved. Marcus drafted them through his
+ * save_email_playbook tool until the Kingdom agents were retired (2026-12-03);
+ * the tool's own logic is kept here as the test fixture, so the owner's
+ * approval and the engine's sending - both still live - stay covered.
+ */
+const TOOL_DEFS = {
+  save_email_playbook: {
+    run: async (input, ctx) => {
+      const EmailPlaybook = require("../models/EmailPlaybook");
+      const { checkCopy } = require("../utils/agents/copyRules");
+      const clip = (v, n) => String(v || "").slice(0, n);
+      const key = String(input.key || "").toLowerCase().trim();
+      if (!/^[a-z0-9_-]{3,60}$/.test(key)) throw new Error("key must be 3-60 chars: a-z, 0-9, - or _");
+      const fields = {
+        name: clip(input.name, 80),
+        segment: input.segment,
+        purpose: clip(input.purpose, 800),
+        measure: clip(input.measure, 300),
+        subject: clip(input.subject, 90),
+        preheader: clip(input.preheader, 140),
+        headline: clip(input.headline, 120),
+        paragraphs: (input.paragraphs || []).slice(0, 5).map((p) => clip(p, 700)),
+        ctaLabel: clip(input.cta_label, 40),
+        ctaRoute: input.cta_route,
+        closing: clip(input.closing, 300),
+      };
+      const problems = checkCopy([fields.subject, fields.preheader, fields.headline, ...fields.paragraphs, fields.ctaLabel, fields.closing].join("\n"));
+      const linkProblem = require("../utils/growth/actions/playbookEmail").ctaRouteProblem(fields.segment, fields.ctaRoute);
+      if (linkProblem) problems.push(linkProblem);
+      if (problems.length) throw new Error(`Rewrite needed: ${problems.join(" ")}`);
+      const existing = await EmailPlaybook.findOne({ key });
+      if (existing && existing.status === "retired") throw new Error("That playbook was retired by the owner; use a new key and say what changed.");
+      if (existing) {
+        Object.assign(existing, fields, { status: "draft", version: existing.version + 1, statusNote: `revised by ${ctx.agentLabel}` });
+        await existing.save();
+        return { key, status: "draft", version: existing.version };
+      }
+      await EmailPlaybook.create({ key, ...fields, status: "draft", createdBy: ctx.agentLabel });
+      return { key, status: "draft", version: 1 };
+    },
+  },
+};
 
 let passed = 0;
 async function test(name, fn) {
@@ -204,15 +246,6 @@ async function main() {
     await assert.rejects(() => TOOL_DEFS.save_email_playbook.run(good, ctx), /retired/);
   });
 
-  await test("agents have the playbook tools but no way to approve or send", async () => {
-    const { AGENTS } = require("../utils/agents/definitions");
-    assert.ok(AGENTS.conversion.tools.includes("save_email_playbook"));
-    for (const a of Object.values(AGENTS)) {
-      assert.ok(!a.tools.some((t) => /approve|send_email/.test(t)), `${a.name}: ${a.tools.join(",")}`);
-      // propose_action is allowed only for website-wording actions, never customer messages.
-      assert.ok(!a.allowedActions.some((t) => /email|sms|message|playbook|recovery/.test(t)), `${a.name}: ${a.allowedActions}`);
-    }
-  });
 
   console.log("cancellation feedback");
 
@@ -245,9 +278,6 @@ async function main() {
       assert.strictEqual(sub.cancellationFeedback.category, "not_using_enough");
       assert.match(sub.cancellationFeedback.note, /^Didn't have many jobs\. Call me/);
       assert.strictEqual(sub.cancellationReason, null, "the system field is untouched");
-      // The marketing agents never see cancellation reasons or notes at all (Oct 2026).
-      const { TOOL_DEFS } = require("../utils/agents/tools");
-      assert.ok(!TOOL_DEFS.get_conversion_details && !TOOL_DEFS.get_business_overview, "no cancellation analysis tool exists");
     } finally {
       server.close();
     }

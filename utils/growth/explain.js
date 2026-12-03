@@ -12,7 +12,6 @@
  * Nothing secret or personal leaves through a copy: no credentials, no
  * customer names, emails, phone numbers or street addresses (redact()).
  */
-const { AGENTS } = require("../agents/definitions");
 const { SEGMENT_DEFS } = require("./segments");
 
 /*

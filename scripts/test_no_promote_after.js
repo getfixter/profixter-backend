@@ -92,59 +92,10 @@ async function main() {
     assert.match(src, /promoteAfter: null/);
   });
 
-  console.log("capability text");
-  const office = require("../utils/growth/office");
-  const robot = (key) => office.ROBOTS.find((r) => r.key === key);
 
-  await test("Odysseus: cannot publish; Google posts are drafts the owner posts", () => {
-    const o = robot("visibility");
-    assert.match(o.cannot.join(" | "), /Publish anything on its own - Google posts are drafts you post by hand/);
-    assert.ok(!o.actionTypes.includes("gbp_post"));
-  });
 
-  await test("Marcus: emails send automatically after one wording approval; no past members; GoHighLevel retired", () => {
-    const m = robot("conversation");
-    const all = [m.role, m.mission, ...m.does, ...m.cannot].join(" | ");
-    assert.doesNotMatch(all, /past members/i);
-    assert.match(m.does.join(" "), /approve the wording once/);
-    assert.match(m.does.join(" "), /emails send automatically/);
-    assert.doesNotMatch(m.cannot.join(" "), /Send anything without your approval/);
-    assert.match(m.cannot.join(" "), /GoHighLevel \(retired\)/);
-    assert.doesNotMatch(all, /GoHighLevel is out of scope/);
-  });
 
-  await test("'Watch-only' follows the real per-type switch and policy, not only the global switch", async () => {
-    await GrowthPolicy.deleteMany({});
-    delete process.env.GROWTH_ACTIONS_ENABLED;
-    delete process.env.GROWTH_ACTIONS_ENABLED_TYPES;
-    const emailRow = async () => office.capabilities(robot("conversation"), { ...(await office.capabilityFlags()), searchConsole: false }).find((c) => c.label === "Follow-up emails");
-    let row = await emailRow();
-    assert.deepStrictEqual([row.state, row.note], ["off", "Watch-only: nothing is sent"]);
-    // the production setup: global switch off, follow-up emails on by themselves
-    process.env.GROWTH_ACTIONS_ENABLED_TYPES = "playbook_email";
-    row = await emailRow();
-    assert.strictEqual(row.state, "on", "emails really send, so the card must not say Watch-only");
-    assert.match(row.note, /automatically once you approve a playbook's wording/);
-    await GrowthPolicy.create({ type: "playbook_email", mode: "supervised" });
-    row = await emailRow();
-    assert.strictEqual(row.state, "approval");
-    const replies = office.capabilities(robot("conversation"), { ...(await office.capabilityFlags()), searchConsole: false }).find((c) => /GoHighLevel/.test(c.label));
-    assert.strictEqual(replies.state, "never");
-    // a leftover gbp_post in the switch shows nothing as acting
-    process.env.GROWTH_ACTIONS_ENABLED_TYPES = "gbp_post";
-    const seo = office.capabilities(robot("visibility"), { ...(await office.capabilityFlags()), searchConsole: false });
-    assert.strictEqual(seo.find((c) => c.label === "Page wording changes").state, "off");
-    assert.strictEqual(seo.find((c) => c.label === "Google Business Profile posts").note, "Drafts only - you post them by hand");
-    delete process.env.GROWTH_ACTIONS_ENABLED_TYPES;
-  });
 
-  await test("the boot line no longer reports 'enabled: false' before the secret store loads", () => {
-    const src = fs.readFileSync(path.join(ROOT, "jobs", "agents.js"), "utf8");
-    const boot = src.slice(src.indexOf('event: "agent_jobs_started"') - 40, src.indexOf('event: "agent_jobs_started"') + 200);
-    assert.doesNotMatch(boot, /enabled: agentsEnabled\(\)/);
-    assert.match(src, /event: "agent_jobs_ready", enabled: agentsEnabled\(\)/, "the real state is logged after the secrets load");
-    assert.ok(!src.includes("socialPlanner"), "no GoHighLevel check at boot");
-  });
 
   await mongoose.disconnect();
   await mongo.stop();

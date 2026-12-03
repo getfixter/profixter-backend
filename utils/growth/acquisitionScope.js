@@ -36,14 +36,18 @@ async function hasMembership(userId) {
 }
 
 /*
- * Existing-member operations. Together with refocus.BUSINESS_RE (revenue,
- * billing, cancellations, retention, payments, capacity, scheduling).
+ * The owner's own business (revenue, billing, cancellations, retention,
+ * payments, capacity, scheduling). Moved here from utils/council/refocus.js
+ * when the Kingdom agents were retired (2026-12-03).
  */
+const BUSINESS_RE =
+  /\b(revenue|mrr|recurring revenue|stripe|billing|invoices?|subscriptions? (?:stat|count|number|revenue)|cancell?ations?|churn|retention|paying members?|member(?:ship)? (?:count|numbers?|statistics|growth)|pric(?:e|es|ing) (?:change|increase|cut|test|analysis)|calendar capacity|capacity|(?:visit|appointment|booking) scheduling|scheduling capacity|profit(?:able|ability)?|(?:members?|customers?|people) (?:who )?(?:cancel|leave|quit)\w*|(?:failed|declined|late|missed) payments?|payments? (?:failed|failures?|declined|issues?)|past[- ]due|card (?:declined|failed|expired))\b/i;
+
+/* Existing-member operations, together with BUSINESS_RE. */
 const MEMBER_OPS_RE =
   /\b((?:existing|current|active|our) members?|members?'? (?:bookings?|visits?|appointments?|jobs?|accounts?|schedul\w*|calendar|payments?|plans?|renewals?|requests?)|bookings? (?:by|from|for) members?|membership (?:management|renewals?|upgrades?|downgrades?|changes?|pauses?|billing|payments?|status|support)|(?:upgrad|downgrad|renew|paus)\w* (?:a |their |the |his |her )?memberships?|refunds?|chargebacks?|(?:completed|finished|past) (?:jobs?|work orders?)|routine bookings?|(?:deleted|removed|cancell?ed) bookings?|bookings?\b[^.\n]{0,30}\b(?:deleted|removed)|win[- ]?back|former members?|past members?|ex-members?|lapsed members?)\b/i;
 
 function outOfScope(text) {
-  const { BUSINESS_RE } = require("../council/refocus");
   const t = String(text || "");
   return BUSINESS_RE.test(t) || MEMBER_OPS_RE.test(t);
 }

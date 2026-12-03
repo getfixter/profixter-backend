@@ -65,14 +65,10 @@ async function main() {
   require("../utils/growth/actions");
   const registry = require("../utils/growth/actionRegistry");
   const engine = require("../utils/growth/actionEngine");
-  const { AGENTS } = require("../utils/agents/definitions");
   const owner = { kind: "owner", name: "Owner" };
 
   console.log("Google Business Profile posting is impossible");
 
-  await test("no agent may propose gbp_post", () => {
-    for (const a of Object.values(AGENTS)) assert.ok(!(a.allowedActions || []).includes("gbp_post"), a.name);
-  });
 
   await test("gbp_post cannot run autonomously: the code ceiling beats a live 'autonomous' policy and every switch", async () => {
     await GrowthPolicy.create({ type: "gbp_post", mode: "autonomous", setBy: { kind: "owner", note: "standing approval 2026-10-12" } });

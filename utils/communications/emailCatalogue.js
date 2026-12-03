@@ -492,8 +492,8 @@ const NON_REGISTRY_EMAILS = {
     audience: "Owner (MAIL_ADMIN)",
     channelClass: "operational",
     trigger: "The Growth Intelligence agent's weekly report (once per ISO week) or an urgent alert (max 2 a day).",
-    source: "utils/agents/tools.js",
-    protectedNote: "Written by the agent from aggregate business data; never sent to a customer.",
+    source: "retired 2026-12-03 (utils/agents/tools.js, removed with the Kingdom agents)",
+    protectedNote: "Written by the agent from aggregate business data; never sent to a customer. No longer sent: kept so past email-log rows stay labelled.",
   },
 };
 

@@ -41,7 +41,7 @@ const agentFindingSchema = new mongoose.Schema(
       index: true,
     },
     statusNote: { type: String, default: "" },
-    /* Set when King Arthur archives the note (utils/council/archive.js); restoring clears nothing - it is the record. */
+    /* Set when King Arthur archived the note (the Council code, retired 2026-12-03); kept as the record. */
     archive: { by: String, at: Date, reason: String, category: String, previousStatus: String, restoredBy: String, restoredAt: Date },
     statusBy: { type: String, default: "" },
     /*

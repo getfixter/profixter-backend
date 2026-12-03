@@ -26,7 +26,6 @@ const { startMembershipNotices } = require("./jobs/membershipNotices");
 const { startLoyaltyReminders } = require("./jobs/loyaltyReminders");
 const { startGrowthJobs } = require("./jobs/growthActions");
 const { startVisibilityJobs } = require("./jobs/visibility");
-const { startAgentJobs } = require("./jobs/agents");
 const { startConversationJobs } = require("./jobs/conversations");
 const { startRecentWorkPublisher } = require("./jobs/recentWorkPublisher");
 const adminCalendar = require("./routes/adminCalendar");
@@ -477,7 +476,7 @@ startGrowthJobs();
 startVisibilityJobs();
 
 /* The three growth agents. Inert until AGENTS_ENABLED=true and ANTHROPIC_API_KEY are set; see utils/agents. */
-startAgentJobs();
+/* The Kingdom agents (King Arthur, Odysseus, Leonidas, Marcus) and their schedules were retired 2026-12-03. */
 /* Read-only postal-mail audience sync (inert unless OUTREACH_SYNC_ENABLED and a GHL token). The GHL conversation poller was removed 2026-11-12. */
 startConversationJobs();
 

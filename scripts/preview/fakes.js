@@ -153,7 +153,6 @@ const DISABLED_STARTERS = [
   ["jobs/loyaltyReminders", "startLoyaltyReminders"],
   ["jobs/growthActions", "startGrowthJobs"],
   ["jobs/visibility", "startVisibilityJobs"],
-  ["jobs/agents", "startAgentJobs"],
   ["jobs/conversations", "startConversationJobs"],
   ["jobs/recentWorkPublisher", "startRecentWorkPublisher"],
   ["jobs/signatureExpiry", "startSignatureExpiry"],

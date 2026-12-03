@@ -123,9 +123,8 @@ async function main() {
     [PERMISSIONS.ANALYTICS_READ, "GET", "/api/admin/overview?range=30d"],
     [PERMISSIONS.ANALYTICS_MAP, "GET", "/api/admin/overview/map"],
     [PERMISSIONS.GROWTH_READ, "GET", "/api/admin/growth/actions"],
-    [PERMISSIONS.GROWTH_READ, "GET", "/api/admin/growth/findings"],
     [PERMISSIONS.GROWTH_READ, "GET", "/api/admin/growth/playbooks"],
-    [PERMISSIONS.GROWTH_READ, "GET", "/api/admin/growth/office/council/report"],
+    [PERMISSIONS.GROWTH_READ, "GET", "/api/admin/growth/conversations"],
     [PERMISSIONS.MEMBERS_READ, "GET", "/api/admin/members"],
     [PERMISSIONS.CUSTOMERS_MANAGE, "GET", "/api/admin/users"],
     [PERMISSIONS.CUSTOMERS_MANAGE, "GET", `/api/admin/users/${customer._id}/sms-consent`],
@@ -154,7 +153,7 @@ async function main() {
     [PERMISSIONS.ADMIN, "GET", "/api/admin/gifts"],
     [PERMISSIONS.ADMIN, "GET", "/api/admin/bookings/reminders/debug"],
     [PERMISSIONS.ADMIN, "POST", `/api/admin/growth/actions/${fakeId}/reject`, { reason: "x" }],
-    [PERMISSIONS.ADMIN, "PUT", "/api/admin/growth/office/council/mission", { text: "x" }],
+    [PERMISSIONS.ADMIN, "PUT", "/api/admin/growth/policies/checkout_recovery_email", { mode: "shadow" }],
   ];
 
   const expectFor = (user, permission) => {
@@ -224,9 +223,21 @@ async function main() {
     for (const [m, path, body] of [
       ["POST", `/api/admin/growth/actions/${fakeId}/approve`, {}],
       ["PUT", "/api/admin/growth/policies/checkout_recovery_email", { mode: "autonomous" }],
-      ["POST", "/api/admin/growth/office/council/chat", { message: "hi" }],
-      ["POST", "/api/admin/growth/agents/arthur/run", {}],
     ]) assert.strictEqual((await call(m, path, overviewGrowth, body)).status, 403, `${m} ${path}`);
+  });
+  await test("the retired Kingdom agents have no routes left: run, chat, office and findings answer 404 even for the owner", async () => {
+    for (const [m, path, body] of [
+      ["POST", "/api/admin/growth/agents/arthur/run", {}],
+      ["POST", "/api/admin/growth/agents/visibility/run", {}],
+      ["POST", "/api/admin/growth/agents/outreach/run", {}],
+      ["POST", "/api/admin/growth/agents/conversion/run", {}],
+      ["GET", "/api/admin/growth/agents", undefined],
+      ["POST", "/api/admin/growth/office/council/chat", { message: "hi" }],
+      ["GET", "/api/admin/growth/office/council", undefined],
+      ["POST", "/api/admin/growth/office/robots/visibility/pause", { paused: false }],
+      ["GET", "/api/admin/growth/office", undefined],
+      ["GET", "/api/admin/growth/findings", undefined],
+    ]) assert.strictEqual((await call(m, path, owner, body)).status, 404, `${m} ${path}`);
   });
   await test("the editor registry lists Overview and Growth as two switches", async () => {
     const reg = await (await call("GET", "/api/admin/fixters/access-registry", owner)).json();
