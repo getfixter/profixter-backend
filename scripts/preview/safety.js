@@ -160,14 +160,21 @@ function connectTarget(args) {
   return { host: typeof args[1] === "string" ? args[1] : "localhost", port: first };
 }
 
-function installNetworkGuard({ log = console.log } = {}) {
+/**
+ * allowHosts: exact host names that an EXPLICIT opt-in may reach (start.js
+ * --real-ai -> api.anthropic.com, --stripe-test -> api.stripe.com). Everything
+ * else stays blocked. Empty by default: the plain preview reaches nothing.
+ */
+function installNetworkGuard({ log = console.log, allowHosts = [] } = {}) {
   if (installed) return { blocked };
   installed = true;
+  const allow = new Set(allowHosts.map((h) => String(h).trim().toLowerCase()).filter(Boolean));
+  const isAllowed = (host) => isLocalHost(host) || allow.has(String(host || "").trim().toLowerCase().replace(/\.$/, ""));
 
   const originalConnect = net.Socket.prototype.connect;
   net.Socket.prototype.connect = function guardedConnect(...args) {
     const target = connectTarget(args);
-    if (!target.pipe && !isLocalHost(target.host)) {
+    if (!target.pipe && !isAllowed(target.host)) {
       recordBlocked("socket", target.host, target.port, log);
       const error = blockedError(target.host, target.port);
       process.nextTick(() => this.destroy(error));
@@ -178,7 +185,7 @@ function installNetworkGuard({ log = console.log } = {}) {
 
   const originalLookup = dns.lookup;
   dns.lookup = function guardedLookup(hostname, options, callback) {
-    if (!isLocalHost(hostname)) {
+    if (!isAllowed(hostname)) {
       const cb = typeof options === "function" ? options : callback;
       recordBlocked("dns", hostname, null, log);
       const error = blockedError(hostname);
@@ -191,7 +198,7 @@ function installNetworkGuard({ log = console.log } = {}) {
   if (dns.promises && dns.promises.lookup) {
     const originalPromiseLookup = dns.promises.lookup;
     dns.promises.lookup = async function guardedPromiseLookup(hostname, ...rest) {
-      if (!isLocalHost(hostname)) {
+      if (!isAllowed(hostname)) {
         recordBlocked("dns", hostname, null, log);
         const error = blockedError(hostname);
         error.code = "ENOTFOUND";
@@ -210,7 +217,7 @@ function installNetworkGuard({ log = console.log } = {}) {
       } catch {
         return originalFetch(input, init);
       }
-      if (!["http:", "https:"].includes(url.protocol) || !isLocalHost(url.hostname)) {
+      if (!["http:", "https:"].includes(url.protocol) || !isAllowed(url.hostname)) {
         recordBlocked("fetch", url.hostname, url.port || (url.protocol === "https:" ? 443 : 80), log);
         throw new TypeError("fetch failed", { cause: blockedError(url.hostname, url.port) });
       }
@@ -225,7 +232,32 @@ function blockedAttempts() {
   return blocked.slice();
 }
 
+/**
+ * Read an opt-in provider key from a file (never from the environment, which
+ * assertSafeEnv keeps clean). "anthropic" needs sk-ant-; "stripe-test" needs a
+ * sandbox sk_test_/rk_test_ key and refuses anything live.
+ */
+const PROVIDER_KEYS = {
+  anthropic: { pattern: /^sk-ant-[A-Za-z0-9_-]{20,}$/, host: ["api.anthropic.com"] },
+  "stripe-test": { pattern: /^(sk|rk)_test_[A-Za-z0-9]{20,}$/, host: ["api.stripe.com", "files.stripe.com"] },
+};
+function readProviderKey(file, kind, fsImpl = require("fs")) {
+  const spec = PROVIDER_KEYS[kind];
+  if (!spec) throw new UnsafeEnvironmentError([`unknown provider ${kind}`]);
+  let key;
+  try {
+    key = String(fsImpl.readFileSync(file, "utf8")).trim();
+  } catch (error) {
+    throw new UnsafeEnvironmentError([`cannot read the ${kind} key file (${error.code || "error"})`]);
+  }
+  if (/(sk|rk|pk)_live_/.test(key)) throw new UnsafeEnvironmentError([`the ${kind} key file holds a Stripe LIVE key: refused`]);
+  if (!spec.pattern.test(key)) throw new UnsafeEnvironmentError([`the ${kind} key file does not hold a ${kind} key`]);
+  return { key, allowHosts: spec.host.slice() };
+}
+
 module.exports = {
+  PROVIDER_KEYS,
+  readProviderKey,
   FORBIDDEN_CREDENTIALS,
   SCRUBBED_AWS,
   UnsafeEnvironmentError,

@@ -5,8 +5,20 @@ Admin redesign: the **real Express app** (`server.js`, every route it mounts) on
 `http://localhost:5055`, a local MongoDB kept on disk, invented seed data, and every
 external effect made impossible.
 
-Nothing here is for production. It never reads a real credential and cannot reach the
-network.
+Nothing here is for production. By default it never reads a real credential and cannot
+reach the network.
+
+### Opt-in real providers (explicit flags only)
+
+| Flag | What becomes real | Guard |
+|---|---|---|
+| `--real-ai <keyfile>` | the chatbot's Claude answers | key read from a file (never the environment), must start `sk-ant-`; only `api.anthropic.com` is reachable; agents stay off |
+| `--stripe-test <keyfile> --stripe-config <json>` | Stripe, in **test mode** | must be a sandbox `sk_test_`/`rk_test_` key, any live key is refused; only Stripe's API hosts are reachable |
+
+Make the `--stripe-config` file with `node scripts/preview/stripeTestSetup.js --key <keyfile> --out <json> [--webhook-secret <file>]`.
+It creates sandbox prices equal to the current published prices (it refuses if they differ) and reuses them on reruns.
+For webhooks, run `stripe listen --api-key <sandbox key> --forward-to localhost:<port>/api/stripe/webhook --print-secret`.
+Keep key files outside the repositories, readable only by you.
 
 ## Start
 

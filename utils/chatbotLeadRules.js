@@ -162,6 +162,23 @@ function getRoutingRecommendation(value) {
     };
   }
 
+  /*
+   * An existing Member asking to book or schedule ("how far ahead can I
+   * schedule as a member?") wants the calendar, not the plans page
+   * (2026-12-12). Joining, buying or plan questions still go to Membership.
+   */
+  const schedulingIntent = ["book", "booking", "schedule", "scheduling", "appointment", "available", "availability", "slot", "ahead", "in advance"];
+  const joiningIntent = ["join", "sign up", "signup", "become a member", "subscribe", "buy", "plan", "price", "cost", "how much"];
+  if (includesAny(text, schedulingIntent) && !includesAny(text, joiningIntent)) {
+    return {
+      type: "book",
+      label: "Book Handyman",
+      url: ABSOLUTE_URLS.handyman,
+      reason:
+        "To book, describe the job and pick an open time on the booking page; the calendar shows what is available.",
+    };
+  }
+
   const membershipKeywords = [
     "membership",
     "member",
@@ -221,9 +238,9 @@ function getRoutingRecommendation(value) {
     return {
       type: "book",
       label: "Book Handyman",
-      url: ABSOLUTE_URLS.book,
+      url: ABSOLUTE_URLS.handyman,
       reason:
-        "For one small handyman task, the fastest next step is the booking page.",
+        "To book, describe the job and pick an open time on the booking page; the calendar shows what is available.",
     };
   }
 

@@ -164,17 +164,22 @@ const DISABLED_STARTERS = [
   ["utils/secrets", "startParameterSecrets"],
 ];
 
-function installFakes({ s3Root, publicBase, log = console.log, loadStripeData }) {
+function installFakes({ s3Root, publicBase, log = console.log, loadStripeData, realAnthropic = false, realStripe = false }) {
   const outbox = createOutbox({ log });
   const disabled = [];
 
   /* dotenv: a .env file must never add real credentials behind the guard. */
   stubModule(fromBackend("dotenv"), { config: () => ({ parsed: {} }), parse: () => ({}), configDotenv: () => ({ parsed: {} }) });
 
-  /* Stripe */
-  const { createFakeStripeFactory } = require("./fakeStripe");
-  const StripeFactory = createFakeStripeFactory({ log, publicBase, loadData: loadStripeData });
-  stubModule(fromBackend("stripe"), StripeFactory);
+  /* Stripe (start.js --stripe-test keeps the real SDK, on a sandbox sk_test key only) */
+  let StripeFactory = null;
+  if (!realStripe) {
+    const { createFakeStripeFactory } = require("./fakeStripe");
+    StripeFactory = createFakeStripeFactory({ log, publicBase, loadData: loadStripeData });
+    stubModule(fromBackend("stripe"), StripeFactory);
+  } else {
+    log("[preview] Stripe: REAL SDK in TEST MODE (sandbox key; live keys are refused)");
+  }
 
   /* Email: nodemailer transport -> outbox (EmailLog rows are still written by the app). */
   const realNodemailer = require(fromBackend("nodemailer"));
@@ -225,10 +230,14 @@ function installFakes({ s3Root, publicBase, log = console.log, loadStripeData })
       };
     }
   }
-  try {
-    stubModule(fromBackend("@anthropic-ai/sdk"), { Anthropic: PreviewAnthropic, default: PreviewAnthropic });
-  } catch {
-    /* not installed: nothing to fake */
+  if (!realAnthropic) {
+    try {
+      stubModule(fromBackend("@anthropic-ai/sdk"), { Anthropic: PreviewAnthropic, default: PreviewAnthropic });
+    } catch {
+      /* not installed: nothing to fake */
+    }
+  } else {
+    log("[preview] Anthropic: REAL API (start.js --real-ai); only api.anthropic.com is reachable");
   }
 
   /* AWS SDK: any client that is constructed anyway refuses to send. */

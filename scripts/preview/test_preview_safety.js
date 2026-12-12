@@ -122,6 +122,71 @@ async function main() {
     });
   }
 
+  console.log("\nOpt-in real providers (--real-ai, --stripe-test)");
+  const keyDir = fs.mkdtempSync(path.join(os.tmpdir(), "preview-keys-"));
+  const keyFile = (name, value) => {
+    const file = path.join(keyDir, name);
+    fs.writeFileSync(file, value);
+    return file;
+  };
+  await check("an Anthropic key file opens only api.anthropic.com", async () => {
+    const got = safety.readProviderKey(keyFile("a.key", "sk-ant-" + "x".repeat(40) + "\n"), "anthropic");
+    assert.deepStrictEqual(got.allowHosts, ["api.anthropic.com"]);
+    assert.strictEqual(got.key.endsWith("\n"), false);
+  });
+  await check("a Stripe test key file opens only Stripe hosts", async () => {
+    const got = safety.readProviderKey(keyFile("s.key", "sk_test_" + "a".repeat(30)), "stripe-test");
+    assert.deepStrictEqual(got.allowHosts, ["api.stripe.com", "files.stripe.com"]);
+  });
+  for (const [label, kind, value] of [
+    ["a Stripe live key as the test key", "stripe-test", "sk_live_" + "a".repeat(30)],
+    ["a restricted live key", "stripe-test", "rk_live_" + "a".repeat(30)],
+    ["a live key with a test-looking prefix inside", "stripe-test", "sk_test_x sk_live_" + "a".repeat(30)],
+    ["a non-Anthropic value as the AI key", "anthropic", "not-a-key"],
+    ["a Stripe key as the AI key", "anthropic", "sk_test_" + "a".repeat(30)],
+  ]) {
+    await check(`refuses ${label}, without echoing it`, async () => {
+      assert.throws(() => safety.readProviderKey(keyFile("bad.key", value), kind), (error) => {
+        assert.strictEqual(error.code, "PREVIEW_UNSAFE_ENV");
+        assert.ok(!error.message.includes(value), "the key leaked into the message");
+        return true;
+      });
+    });
+  }
+  await check("a missing key file is refused", async () => {
+    assert.throws(() => safety.readProviderKey(path.join(keyDir, "nope.key"), "anthropic"), /cannot read/);
+  });
+  for (const [label, argv] of [
+    ["a live key passed to --stripe-test", ["--stripe-test", keyFile("live.key", "sk_live_" + "b".repeat(30))]],
+    ["--stripe-test without --stripe-config", ["--stripe-test", keyFile("t.key", "sk_test_" + "b".repeat(30))]],
+    ["a non-key passed to --real-ai", ["--real-ai", keyFile("ai.key", "hello")]],
+  ]) {
+    await check(`start.js exits 2 with ${label}`, async () => {
+      const dataDir = path.join(os.tmpdir(), "preview-optin-never-created");
+      const result = spawnSync(process.execPath, [path.join(__dirname, "start.js"), "--data", dataDir, ...argv], { env: baseEnv(), encoding: "utf8", timeout: 30000 });
+      assert.strictEqual(result.status, 2, `exit ${result.status}\n${result.stdout}\n${result.stderr}`);
+      assert.ok(!/sk_live_b|sk_test_b/.test(result.stdout + result.stderr), "key echoed");
+      assert.ok(!fs.existsSync(dataDir));
+    });
+  }
+  await check("allowHosts opens exactly the named host; everything else stays blocked", async () => {
+    // Child process with a stubbed resolver underneath the guard: no real DNS is ever made.
+    const script = `
+      const dns = require("dns");
+      dns.lookup = (host, opts, cb) => { (typeof opts === "function" ? opts : cb)(null, "127.0.0.1", 4); };
+      const safety = require(${JSON.stringify(path.join(__dirname, "safety.js"))});
+      safety.installNetworkGuard({ log: () => {}, allowHosts: ["api.anthropic.com"] });
+      const ask = (h) => new Promise((r) => dns.lookup(h, (e, a) => r(e ? e.errno || e.code : a)));
+      (async () => {
+        const out = [await ask("api.anthropic.com"), await ask("API.Anthropic.com."), await ask("api.stripe.com"), await ask("evil.anthropic.com.attacker.example"), await ask("anthropic.com")];
+        console.log(JSON.stringify(out));
+      })();`;
+    const result = spawnSync(process.execPath, ["-e", script], { env: baseEnv(), encoding: "utf8", timeout: 20000 });
+    const out = JSON.parse(result.stdout.trim().split("\n").pop());
+    assert.deepStrictEqual(out, ["127.0.0.1", "127.0.0.1", "PREVIEW_NETWORK_BLOCKED", "PREVIEW_NETWORK_BLOCKED", "PREVIEW_NETWORK_BLOCKED"], result.stderr);
+  });
+  fs.rmSync(keyDir, { recursive: true, force: true });
+
   console.log("\nNetwork guard");
   const lines = [];
   safety.installNetworkGuard({ log: (line) => lines.push(line) });

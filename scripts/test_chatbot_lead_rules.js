@@ -16,11 +16,36 @@ const knowledge = require("../data/chatbotKnowledge");
 const chatbot = require("../routes/chatbot");
 const { _reset: resetRateLimits } = require("../utils/rateLimit");
 
+
+// A Member asking about scheduling gets the calendar, never a lead time or the plans page.
+for (const q of ["How far ahead can I schedule as a member?", "Can members book visits a week in advance?", "As a member when can I book my next appointment?"]) {
+  const r = getRoutingRecommendation(q);
+  assert.equal(r && r.url, "https://profixter.com/book/handyman", q);
+}
+assert.equal(getRoutingRecommendation("I want to join the membership plan").type, "membership");
+assert.equal(getRoutingRecommendation("how much is a membership").type, "membership");
+
+// Policy (2026-12-12): the AI's facts carry the live prices, annual = 10x monthly,
+// and nothing tells a customer how far ahead visits are booked.
+{
+  const ctx = knowledge.toModelContext();
+  for (const [plan, monthly] of [["Basic", 149], ["Plus", 249], ["Premium", 349], ["Elite", 499]]) {
+    assert.ok(ctx.includes(`${plan} - $${monthly}/mo`), `${plan} monthly price`);
+    const annual = (monthly * 10).toLocaleString("en-US");
+    assert.ok(ctx.includes(`${plan} $${annual}/yr`), `${plan} annual price $${annual}`);
+  }
+  assert.ok(ctx.includes("$99") && ctx.includes("$499 when it is not included"), "One-Time and Full Day prices");
+  const leadTime = /\b\d+\s*(business\s*)?days?\s*(ahead|in advance|out)\b|7[- ]day|a week (ahead|in advance)/i;
+  assert.ok(!leadTime.test(ctx), "knowledge mentions a booking lead time");
+  assert.ok(!leadTime.test(chatbot.SYSTEM_PROMPT || ""), "system prompt mentions a booking lead time");
+  assert.ok(/Repairs and labor are not included/.test(ctx), "Free Visit = no labor");
+}
+
 const booking = getRoutingRecommendation("I want to book a handyman appointment");
 assert.equal(booking.type, "book");
-assert.equal(booking.url, "https://profixter.com/book");
+assert.equal(booking.url, "https://profixter.com/book/handyman");
 assert.equal(shouldRouteToProductPage("I want to book a handyman appointment", booking), true);
-assert.ok(buildRoutingReply(booking).includes("https://profixter.com/book"));
+assert.ok(buildRoutingReply(booking).includes("https://profixter.com/book/handyman"));
 
 const helpOnly = getRoutingRecommendation("My faucet is leaking. What should I check first?");
 assert.equal(helpOnly.type, "book");

@@ -48,7 +48,7 @@ module.exports = {
     ],
 
     firstVisitFree: [
-      "New customers get a free Free Visit: we come to the home, walk through their to-do list together and help them choose the right Profixter service. Repairs and labor are not included in the Free Visit.",
+      "New customers can book a Free Visit at no cost: we come to the home, walk through their to-do list together and help them choose the right Profixter service. Repairs and labor are not included in the Free Visit.",
       "One free visit per customer. No membership required and no credit card needed to book it.",
       "Scheduling is subject to availability.",
       "It is for homes in Nassau and Suffolk Counties.",
@@ -62,10 +62,12 @@ module.exports = {
       "Each standard visit is up to 90 minutes. If a job takes longer, the work can be split into multiple visits based on availability.",
       "There is no extra labor charge per visit for Members.",
       "Materials: Basic includes labor only. Plus and above include basic materials for small tasks. Larger materials, special-order items, fixtures, appliances and project materials are quoted or approved separately.",
-      "Plans are month-to-month with no long-term contract. If a Member cancels, the membership stays active through the end of the current billing period and they are not charged again.",
+      "Billing is monthly or annual. Annual billing charges ten months and covers twelve: Basic $1,490/yr, Plus $2,490/yr, Premium $3,490/yr, Elite $4,990/yr. Choose monthly or annual when picking a plan (plansUrl).",
+      "Booking and availability: Members and new customers book on Book a Handyman (bookHandymanUrl); the calendar shows the open times. Never state how far ahead visits can or must be booked, and never promise a date or time.",
+      "Monthly plans are month-to-month with no long-term contract. If a Member cancels (monthly or annual), the membership stays active through the end of the current billing period (the month, or the paid year for annual) and they are not charged again. Do not state refund terms; for refund questions offer 631-599-1363.",
       "A failed or unpaid payment can pause Membership access until it is resolved.",
       "Membership is usually better for homeowners who expect to need help more than once.",
-      "To book as a Member: choose the property, pick an available slot, add notes and photos, and the team confirms the appointment.",
+      "To book as a Member: open Book a Handyman (bookHandymanUrl), choose the property, pick an available slot, add notes and photos, and the team confirms the appointment.",
     ],
 
     plans: [
@@ -150,6 +152,8 @@ module.exports = {
       "Q: How many visits do I get each month?\nA: Membership isn't a set number of visits per month. Book as often as you need - Basic lets you have one visit booked at a time, while Plus, Premium and Elite let you have up to two. Scheduling is subject to availability.",
       "Q: How much is a handyman visit?\nA: A One-Time Visit is $99 for up to 90 minutes for one predefined small handyman task, pending review after payment.",
       "Q: Are materials included?\nA: Basic includes labor only. Plus and above include basic materials for small tasks. Larger materials, special-order items, fixtures, appliances and project materials are quoted or approved separately.",
+      "Q: Is there an annual plan?\nA: Yes. Annual billing charges ten months and covers twelve: Basic $1,490, Plus $2,490, Premium $3,490, Elite $4,990 per year. Choose annual when picking a plan.",
+      "Q: How soon can I get a visit?\nA: The calendar on Book a Handyman shows every open time; pick the one that suits you. Scheduling is subject to availability.",
       "Q: How does cancellation work?\nA: Plans are month-to-month with no long-term contract. If you cancel, your membership stays active through the end of the current billing period and you will not be charged again.",
       "Q: What if my job takes longer than 90 minutes?\nA: The work can be split into multiple visits based on availability, or a Full Day Fixter covers about 8 hours.",
       "Q: What areas do you serve?\nA: Suffolk and Nassau Counties on Long Island.",

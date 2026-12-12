@@ -12,6 +12,12 @@
  *          --frontend http://localhost:3105 (for email links and CORS)
  *          --public-api http://host:8078 (address phones use to reach this API:
  *            photo links and fake checkout pages; default http://localhost:<port>)
+ *          --real-ai <keyfile>   real Anthropic for the chatbot (only api.anthropic.com
+ *            becomes reachable; agents stay off)
+ *          --stripe-test <keyfile>  real Stripe SDK on a SANDBOX sk_test_ key (live refused;
+ *            only api.stripe.com becomes reachable)
+ *          --stripe-config <json>   price/product ids + webhook secret for --stripe-test
+ *            (written by scripts/preview/stripeTestSetup.js)
  *
  * See scripts/preview/README.md for accounts, what is faked and the guards.
  */
@@ -34,6 +40,9 @@ function parseArgs(argv) {
     else if (a === "--data") out.data = path.resolve(argv[++i]);
     else if (a === "--frontend") out.frontend = String(argv[++i]).replace(/\/+$/, "");
     else if (a === "--public-api") out.publicApi = String(argv[++i]).replace(/\/+$/, "");
+    else if (a === "--real-ai") out.realAi = path.resolve(argv[++i]);
+    else if (a === "--stripe-test") out.stripeTest = path.resolve(argv[++i]);
+    else if (a === "--stripe-config") out.stripeConfig = path.resolve(argv[++i]);
     else if (a === "--help" || a === "-h") out.help = true;
     else throw new Error(`Unknown option ${a}`);
   }
@@ -180,6 +189,7 @@ function previewRouter({ express, s3, outbox, safety, StripeFactory, state }) {
     return res.type("html").send(previewPage("Outbox item", `<pre>${escapeHtml(JSON.stringify(m, null, 2))}</pre>`));
   });
   const fakeStripePage = (kind) => (req, res) => {
+    if (!StripeFactory) return res.status(404).send("Not found");
     const session = StripeFactory._preview.state.sessions.get(req.params.id);
     res.type("html").send(
       previewPage(
@@ -200,8 +210,8 @@ function previewRouter({ express, s3, outbox, safety, StripeFactory, state }) {
    * its expire() runs the real paid-visit expiry handler itself.
    */
   {
-    const fake = StripeFactory._preview;
-    const sessions = fake.resources?.checkout?.sessions || null;
+    const fake = StripeFactory ? StripeFactory._preview : null; // null under --stripe-test
+    const sessions = fake?.resources?.checkout?.sessions || null;
     if (sessions && !sessions.__previewExpireHooked) {
       const original = sessions.expire.bind(sessions);
       sessions.expire = async (id) => {
@@ -213,6 +223,7 @@ function previewRouter({ express, s3, outbox, safety, StripeFactory, state }) {
     }
   }
   router.get("/__preview/checkout/:id/pay", async (req, res) => {
+    if (!StripeFactory) return res.status(404).send("Not found");
     const state = StripeFactory._preview.state;
     const s = state.sessions.get(req.params.id);
     if (!s || s.status !== "open") return res.status(409).type("html").send(previewPage("Not payable", "<p>This fake checkout is not open.</p>"));
@@ -260,10 +271,37 @@ async function main() {
   }
   for (const name of envCheck.scrub) delete process.env[name];
   if (envCheck.scrub.length) log(`[preview] removed AWS credential variables from this process: ${envCheck.scrub.join(", ")}`);
-  safety.installNetworkGuard({ log });
+  /* Opt-in real providers: keys come from files, are format-checked, and only their host opens. */
+  let realAi = null;
+  let stripeTest = null;
+  let stripeConfig = null;
+  try {
+    if (args.realAi) realAi = safety.readProviderKey(args.realAi, "anthropic");
+    if (args.stripeTest) {
+      stripeTest = safety.readProviderKey(args.stripeTest, "stripe-test");
+      if (!args.stripeConfig) throw new safety.UnsafeEnvironmentError(["--stripe-test needs --stripe-config (run scripts/preview/stripeTestSetup.js)"]);
+      stripeConfig = JSON.parse(fs.readFileSync(args.stripeConfig, "utf8"));
+      if (stripeConfig.mode !== "test") throw new safety.UnsafeEnvironmentError(["--stripe-config is not a test-mode config"]);
+    }
+  } catch (error) {
+    console.error(`\n${error.message}\n`);
+    process.exit(2);
+  }
+  const allowHosts = [...(realAi ? realAi.allowHosts : []), ...(stripeTest ? stripeTest.allowHosts : [])];
+  safety.installNetworkGuard({ log, allowHosts });
 
   /* 2. Fixed fake configuration. */
   Object.assign(process.env, previewEnv(args));
+  if (realAi) process.env.ANTHROPIC_API_KEY = realAi.key; // AGENTS_ENABLED stays "false"
+  if (stripeTest) {
+    process.env.STRIPE_SECRET_KEY = stripeTest.key;
+    process.env.STRIPE_WEBHOOK_SECRET = stripeConfig.webhookSecret || process.env.STRIPE_WEBHOOK_SECRET;
+    for (const [name, value] of Object.entries(stripeConfig.env || {})) {
+      if (!/^STRIPE_(PRICE|PRODUCT)_[A-Z0-9_]+$/.test(name)) continue;
+      if (!/^(price|prod)_[A-Za-z0-9]+$/.test(String(value))) continue;
+      process.env[name] = String(value);
+    }
+  }
 
   const dbPath = path.join(args.data, "db");
   const s3Root = path.join(args.data, "s3");
@@ -275,7 +313,7 @@ async function main() {
 
   /* 3. Fakes, before anything from the app is loaded. */
   const { installFakes } = require("./fakes");
-  const fakes = installFakes({ s3Root, publicBase: args.publicApi || `http://localhost:${args.port}`, log, loadStripeData: () => require("./seed").loadStripeData() });
+  const fakes = installFakes({ s3Root, publicBase: args.publicApi || `http://localhost:${args.port}`, log, realAnthropic: Boolean(realAi), realStripe: Boolean(stripeTest), loadStripeData: () => require("./seed").loadStripeData() });
 
   /* 4. Local MongoDB (replica set, on disk). */
   const { startPersistentReplSet } = require("./mongo");
@@ -363,7 +401,9 @@ async function main() {
       ...Object.entries(ACCOUNTS).map(([role, a]) => `  ${role.padEnd(9)} ${a.email.padEnd(26)} ${a.password}`),
       ...(meta.signUrlPath ? ["", `Signing link for the awaiting agreement: ${args.frontend}${meta.signUrlPath}`] : []),
       "",
-      "Faked: Stripe, email (SES), SMS (Twilio), S3, Anthropic, AWS SDK. Outbound network: BLOCKED.",
+      `Faked: ${[stripeTest ? null : "Stripe", "email (SES)", "SMS (Twilio)", "S3", realAi ? null : "Anthropic", "AWS SDK"].filter(Boolean).join(", ")}. Outbound network: BLOCKED${allowHosts.length ? ` except ${allowHosts.join(", ")}` : ""}.`,
+      ...(realAi ? ["REAL Anthropic API for the chatbot (production key, read from file)."] : []),
+      ...(stripeTest ? ["REAL Stripe in TEST MODE (sandbox key). No live charges are possible."] : []),
       `Not started: ${fakes.disabled.length} scheduler(s) (see /__preview/status). Ctrl+C to stop.`,
       "=======================================================================",
       "",
