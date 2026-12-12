@@ -180,11 +180,13 @@ async function main() {
     const result = await cycle();
     assert.strictEqual(result.sent, 1, `sent ${result.sent}`);
     assert.strictEqual(sentEmails.length, 1);
-    assert.strictEqual(sentEmails[0].subject, "Your Free Visit: let's look at your to-do list");
+    // The Free Visit program has ended (2026-12-12): the first email is never a Free Visit one.
+    assert.ok(!/free visit/i.test(sentEmails[0].subject), sentEmails[0].subject);
 
     const record = await MarketingSend.findOne({});
     assert.strictEqual(record.status, "sent");
-    assert.strictEqual(record.campaignId, "nonmember_free_visit_v2");
+    assert.notStrictEqual(record.category, "free_visit");
+    assert.ok(!/free_visit/.test(record.campaignId), record.campaignId);
     assert.ok(record.sentAt, "sentAt not recorded");
     assert.ok(record.providerMessageId, "provider message id not recorded");
   });
@@ -370,16 +372,20 @@ async function main() {
   });
 
   await test("a cancelled claim does not bar the campaign forever", async () => {
-    const user = await makeCustomer();
+    // A non-member at day 53 is due the membership introduction (lifecycle beats rotation).
+    const FIRST_ID = "nonmember_membership_intro_v1";
+    const FIRST = require("../utils/marketing/marketingLibrary").NON_MEMBER_LIFECYCLE.find((x) => x.id === FIRST_ID);
+    const user = await makeCustomer({ createdAt: ago(53) });
     await MarketingSend.create({
       user: user._id, userId: user.userId, email: user.email,
-      campaignId: "nonmember_free_visit_v1", audience: "non_member",
-      category: "free_visit", topic: "free_visit",
+      campaignId: FIRST_ID, audience: "non_member",
+      category: FIRST.category, topic: FIRST.topic,
       status: "cancelled", cancelledReason: "recheck_unsubscribed", createdAt: ago(30),
     });
     const result = await cycle();
     assert.strictEqual(result.sent, 1, "a cancelled claim permanently blocked the campaign");
-    assert.strictEqual(sentEmails[0].subject, "Your Free Visit: let's look at your to-do list");
+    const record = await MarketingSend.findOne({ status: "sent" });
+    assert.strictEqual(record.campaignId, FIRST_ID, `the cancelled campaign was not offered again: first ${FIRST_ID}, then ${record.campaignId}`);
   });
 
   /* --- Concurrency ------------------------------------------------- */

@@ -38,7 +38,9 @@ assert.equal(getRoutingRecommendation("how much is a membership").type, "members
   const leadTime = /\b\d+\s*(business\s*)?days?\s*(ahead|in advance|out)\b|7[- ]day|a week (ahead|in advance)/i;
   assert.ok(!leadTime.test(ctx), "knowledge mentions a booking lead time");
   assert.ok(!leadTime.test(chatbot.SYSTEM_PROMPT || ""), "system prompt mentions a booking lead time");
-  assert.ok(/Repairs and labor are not included/.test(ctx), "Free Visit = no labor");
+  assert.ok(/Free Visit program has ended/.test(ctx), "knowledge says the Free Visit has ended");
+  assert.ok(!/profixter\.com\/book\/free/.test(ctx), "knowledge links the retired Free Visit page");
+  assert.ok(!/profixter\.com\/book\/free/.test(chatbot.SYSTEM_PROMPT), "prompt links the retired Free Visit page");
 }
 
 const booking = getRoutingRecommendation("I want to book a handyman appointment");
@@ -82,15 +84,12 @@ assert.equal(fullDay.type, "full_day");
 assert.equal(fullDay.url, "https://profixter.com/book?visit=full-day");
 assert.equal(shouldRouteToProductPage("Can I book a full day with a Fixter?", fullDay), true);
 
+// The Free Visit program has ended (owner, 2026-12-12): a free-visit question is told so and sent to Book a Handyman.
 const freeVisit = getRoutingRecommendation("How do I get my free first visit?");
-assert.equal(freeVisit.type, "free_visit");
-assert.equal(shouldRouteToProductPage("How do I get my free first visit?", freeVisit), true);
-// From 2026-10-30 the Free Visit reviews the to-do list and includes no labor; it must never promise any.
-assert.ok(freeVisit.reason.includes("to-do list"));
-assert.ok(/labor are not included/.test(freeVisit.reason));
-assert.ok(!/90 minutes/.test(freeVisit.reason));
-assert.equal(freeVisit.url, "https://profixter.com/book/free");
-// A question about the offer is answered, not bounced to a page.
+assert.equal(freeVisit.type, "book");
+assert.equal(freeVisit.url, "https://profixter.com/book/handyman");
+assert.ok(/no longer offers a free visit/.test(freeVisit.reason));
+assert.ok(!/book\/free/.test(buildRoutingReply(freeVisit)));
 assert.equal(shouldRouteToProductPage("Is the first visit really free?"), false);
 
 assert.equal(wantsPhoneCall("Can someone call me?"), true);

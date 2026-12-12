@@ -2,7 +2,7 @@
  * When the AI cannot answer (provider down, out of credit, timeout), the chat
  * still answers the common questions from the current business rules, with no
  * AI call - instead of "the chat could not answer". The facts mirror
- * data/chatbotKnowledge.js (Free Visit: no repairs or labor; One-Time Visit
+ * data/chatbotKnowledge.js (no Free Visit: the program ended; One-Time Visit
  * $99, one small task, up to 90 minutes; Full Day; plans from $149/month;
  * Nassau and Suffolk). scripts/test_chatbot_answer.js pins them.
  */
@@ -10,9 +10,10 @@ const PHONE = "631-599-1363";
 
 const ANSWERS = [
   {
-    key: "free_visit",
-    match: /free\s*visit|free\s*(estimate|consult|walk)|to-?do list/i,
-    text: `The Free Visit is a free home visit: a Profixter team member walks through your to-do list with you and helps you choose the right service (a membership, a One-Time Visit or a Full Day). Repairs and labor are not included in the Free Visit. You can book it without an account at https://profixter.com/book/free.`,
+    // The Free Visit program has ended (owner, 2026-12-12): say so, then the ways to get work done.
+    key: "no_free_visit",
+    match: /free\s*(visit|estimate|consult|walk|inspection|first)|first visit (is )?free|anything free/i,
+    text: `Profixter no longer offers a free visit. To get a job done, book a $99 One-Time Visit (one small task, up to 90 minutes) at https://profixter.com/book/handyman, or compare memberships from $149 a month at https://profixter.com/membership/plans.`,
   },
   {
     key: "one_time",
@@ -38,7 +39,7 @@ const ANSWERS = [
   {
     key: "booking",
     match: /book|schedul|appointment|availab|when can|time slot|reserve/i,
-    text: `You can book online: for a Free Visit go to https://profixter.com/book/free, and to get work done go to https://profixter.com/book/handyman - describe the job, pick an open time, then choose a One-Time Visit or a membership. Or call ${PHONE}.`,
+    text: `You can book online at https://profixter.com/book/handyman: describe the job, pick an open time, then choose a One-Time Visit or a membership. Or call ${PHONE}.`,
   },
   {
     key: "area",
@@ -57,7 +58,7 @@ const ANSWERS = [
   },
 ];
 
-const DEFAULT = `Profixter is a Long Island handyman company serving Nassau and Suffolk counties. You can book a Free Visit to go over your to-do list (https://profixter.com/book/free), book a handyman for a job (https://profixter.com/book/handyman), or compare membership plans (https://profixter.com/membership/plans). For anything else, call ${PHONE}.`;
+const DEFAULT = `Profixter is a Long Island handyman company serving Nassau and Suffolk counties. You can book a handyman for a job (https://profixter.com/book/handyman) or compare membership plans (https://profixter.com/membership/plans). For anything else, call ${PHONE}.`;
 
 /*
  * One named plan ("How much is Plus?"): that plan's own price, read from the

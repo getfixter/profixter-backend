@@ -10,7 +10,6 @@ const ABSOLUTE_URLS = {
   fullDay: "https://profixter.com/book?visit=full-day",
   gift: "https://profixter.com/gift",
   signup: "https://profixter.com/signup",
-  freeVisit: "https://profixter.com/book/free",
   handyman: "https://profixter.com/book/handyman",
 };
 
@@ -91,7 +90,7 @@ function hasCallbackNotification(messages = []) {
 /*
  * Which page fits the message, checked from the most specific product to the
  * most general. Order matters: "gift a membership" is a gift, not a plan
- * question; "free first visit" is the new-customer offer, not a paid visit.
+ * question; "free first visit" gets the answer that the Free Visit program has ended.
  *
  * "kitchen" or "bathroom" alone is not a project: "fix my bathroom faucet" is
  * a handyman visit. It takes remodel/renovation words (or "new kitchen") to
@@ -154,11 +153,11 @@ function getRoutingRecommendation(value) {
 
   if (/\bfree\b/.test(text) && /\b(visit|first|handyman|offer)\b/.test(text)) {
     return {
-      type: "free_visit",
-      label: "Free Visit",
-      url: ABSOLUTE_URLS.freeVisit,
+      type: "book",
+      label: "Book Handyman",
+      url: ABSOLUTE_URLS.handyman,
       reason:
-        "The Free Visit is a free home visit: we go over your to-do list and help you choose the right service. Repairs and labor are not included. No account or card needed - book it at profixter.com/book/free.",
+        "Profixter no longer offers a free visit. To get a job done, describe it and pick an open time; a One-Time Visit is $99 for one small task.",
     };
   }
 
@@ -291,10 +290,6 @@ function shouldRouteToProductPage(value, recommendation = getRoutingRecommendati
 
   if (recommendation.type === "gift") {
     return includesAny(text, ["buy", "give", "purchase", "send", "order"]);
-  }
-
-  if (recommendation.type === "free_visit") {
-    return includesAny(text, ["claim", "get my", "get a", "use my", "redeem"]);
   }
 
   if (recommendation.type === "membership") {

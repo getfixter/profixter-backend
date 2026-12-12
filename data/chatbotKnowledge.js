@@ -25,8 +25,7 @@ module.exports = {
     plansUrl: "https://profixter.com/membership/plans",
     membershipUrl: "https://profixter.com/membership",
     bookUrl: "https://profixter.com/book",
-    // The two ways to start (2026-10-30): the Free Visit needs no account; Book a Handyman is where work is booked.
-    freeVisitUrl: "https://profixter.com/book/free",
+    // Book a Handyman is where work is booked. The Free Visit program has ended (owner, 2026-12-12): no free-visit link.
     bookHandymanUrl: "https://profixter.com/book/handyman",
     fullDayUrl: "https://profixter.com/book?visit=full-day",
     signupUrl: "https://profixter.com/signup",
@@ -40,20 +39,17 @@ module.exports = {
     products: [
       "Profixter is a Long Island handyman and home-maintenance company based in Lindenhurst, serving Nassau and Suffolk Counties.",
       "Its main product is the handyman Membership: a monthly plan for your home, so the same team handles the small jobs and upkeep as they come up.",
-      "New customers can have their first visit free (see FIRST VISIT FREE).",
+      "There is no Free Visit: Profixter no longer offers free visits (see NO FREE VISIT).",
       "Book a Handyman (bookHandymanUrl) is where work is booked: describe the job, pick an open time, then choose a $99 One-Time Visit (one small handyman task, up to 90 minutes) or a membership.",
       "Full Day Fixter is one Fixter for one day, about 8 hours, to work through a longer list.",
       "Gift memberships let someone give a Profixter membership to another homeowner.",
       "Larger work (roofing, siding, kitchens, bathrooms, renovations) goes through a separate Renovation Estimate.",
     ],
 
-    firstVisitFree: [
-      "New customers can book a Free Visit at no cost: we come to the home, walk through their to-do list together and help them choose the right Profixter service. Repairs and labor are not included in the Free Visit.",
-      "One free visit per customer. No membership required and no credit card needed to book it.",
-      "Scheduling is subject to availability.",
-      "It is for homes in Nassau and Suffolk Counties.",
-      "To book it, use the Free Visit page (freeVisitUrl): name, phone, email, address, a day and a time. No account is needed. The team confirms the visit after reviewing the request.",
-      "Members do not get this offer; it is for new customers.",
+    noFreeVisit: [
+      "The Free Visit program has ended. Profixter does not offer a free visit, a free walkthrough or a free consultation visit.",
+      "If someone asks about a free visit or a free first visit, say plainly that Profixter no longer offers it, then point to the current options: Book a Handyman (bookHandymanUrl) for a $99 One-Time Visit, or Membership (plansUrl).",
+      "Never link /book/free and never describe a free visit as available.",
     ],
 
     membership: [
@@ -137,7 +133,7 @@ module.exports = {
     ],
 
     recommendationRules: [
-      "New customer, not sure where to start: the Free Visit (freeVisitUrl, no account needed).",
+      "New customer, not sure where to start: Book a Handyman (bookHandymanUrl) for one job, or compare memberships (plansUrl) for an ongoing list. There is no Free Visit.",
       "Recurring small jobs, upkeep, a growing to-do list, or wanting the same team: Membership (compare plans).",
       "One small task: Book a Handyman (bookHandymanUrl), then the $99 One-Time Visit.",
       "A long list that needs a whole day: Full Day Fixter.",
@@ -148,7 +144,7 @@ module.exports = {
 
     faqs: [
       "Q: What is Profixter?\nA: A Long Island handyman membership for your home, serving Nassau and Suffolk Counties. Members book visits as often as they need; there are also $99 One-Time Visits, Full Day Fixter days, gift memberships, and renovation estimates for larger work.",
-      "Q: Is the first visit free?\nA: For new customers, yes: a Free Visit where we walk through your to-do list and help you choose the right service (repairs and labor are not included), one per customer, no card needed, subject to availability, for homes in Nassau and Suffolk.",
+      "Q: Is the first visit free?\nA: No. Profixter no longer offers a free visit. A One-Time Visit is $99 for one small task (up to 90 minutes), booked on Book a Handyman; or compare memberships on the plans page.",
       "Q: How many visits do I get each month?\nA: Membership isn't a set number of visits per month. Book as often as you need - Basic lets you have one visit booked at a time, while Plus, Premium and Elite let you have up to two. Scheduling is subject to availability.",
       "Q: How much is a handyman visit?\nA: A One-Time Visit is $99 for up to 90 minutes for one predefined small handyman task, pending review after payment.",
       "Q: Are materials included?\nA: Basic includes labor only. Plus and above include basic materials for small tasks. Larger materials, special-order items, fixtures, appliances and project materials are quoted or approved separately.",
@@ -168,12 +164,12 @@ module.exports = {
     const m = this.meta;
     return [
       `BRAND: ${m.brand} | Phone: ${m.phone} | ${m.licensePhrase} | Based in: ${m.localBase} | Hours: ${m.hours}`,
-      `LINKS (use only these): Plans ${m.plansUrl} | Membership ${m.membershipUrl} | Book a visit ${m.bookUrl} | Free Visit ${m.freeVisitUrl} | Book a Handyman ${m.bookHandymanUrl} | Full Day ${m.fullDayUrl} | Create an account ${m.signupUrl} | Gift a membership ${m.giftUrl} | Renovation Estimate ${m.projectsUrl} | Services ${m.servicesUrl} | About ${m.aboutUrl}`,
+      `LINKS (use only these): Plans ${m.plansUrl} | Membership ${m.membershipUrl} | Book a visit ${m.bookUrl} | Book a Handyman ${m.bookHandymanUrl} | Full Day ${m.fullDayUrl} | Create an account ${m.signupUrl} | Gift a membership ${m.giftUrl} | Renovation Estimate ${m.projectsUrl} | Services ${m.servicesUrl} | About ${m.aboutUrl}`,
       `SERVICE AREA:\n- ${s.serviceArea.join("\n- ")}`,
       `PRODUCTS:\n- ${s.products.join("\n- ")}`,
       `MEMBERSHIP:\n- ${s.membership.join("\n- ")}`,
       `PLANS:\n- ${s.plans.join("\n- ")}`,
-      `FIRST VISIT FREE:\n- ${s.firstVisitFree.join("\n- ")}`,
+      `NO FREE VISIT:\n- ${s.noFreeVisit.join("\n- ")}`,
       `ONE-TIME VISIT:\n- ${s.oneTimeVisit.join("\n- ")}`,
       `FULL DAY FIXTER:\n- ${s.fullDay.join("\n- ")}`,
       `GIFT MEMBERSHIPS:\n- ${s.gifts.join("\n- ")}`,

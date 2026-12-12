@@ -216,26 +216,49 @@ test("every Track A email leads with the free visit, not with membership", () =>
   }
 });
 
-test("A CUSTOMER WHOSE FREE VISIT WAS CANCELLED STAYS ELIGIBLE", () => {
-  /* The bug, asserted through the rules rather than the state machine. */
-  const cancelled = profile({ freeVisitState: STATE.AVAILABLE, freeVisitUsed: false });
+
+
+
+test("THE FREE VISIT PROGRAM HAS ENDED: no Track A email is sent, in any state", () => {
+  /* Owner, 2026-12-12. Each Track A email offers the Free Visit, so none may go out. */
+  const states = [
+    profile({ freeVisitState: STATE.AVAILABLE, freeVisitUsed: false }),
+    profile({ freeVisitState: STATE.OPEN, freeVisitOpen: true }),
+    trackB(1),
+    profile({ freeVisitSequenceClosed: true }),
+    profile({ registeredAt: ago(3) }),
+    profile({ registeredAt: ago(46) }),
+  ];
   for (const tpl of TRACK_A) {
-    assert.ok(allows(tpl, cancelled), `${tpl.id} should still be allowed`);
+    for (const p of states) {
+      const why = blocks(tpl, p);
+      assert.ok(why === "free_visit_program_ended" || why === "wrong_audience", `${tpl.id}: ${why}`);
+    }
   }
+  /* The rows stay in the library, so past sends remain readable. */
+  assert.strictEqual(TRACK_A.find((x) => x.finalFreeVisitReminder).id, FINAL_FREE_VISIT_CAMPAIGN_ID);
 });
 
-test("nobody is told to book a visit they have already booked", () => {
-  const open = profile({ freeVisitState: STATE.OPEN, freeVisitOpen: true });
-  for (const tpl of TRACK_A) {
-    assert.strictEqual(blocks(tpl, open), "free_visit_already_booked", tpl.id);
+test("a new account never walks Track A", () => {
+  const seen = [];
+  let p = profile({ registeredAt: ago(3), lastMarketingAt: null, everMarketed: false });
+  for (let step = 0; step < 6; step += 1) {
+    const { template } = selectCampaign(p, { annualPricingWorking: false });
+    if (!template) {
+      p = profile({ ...p, registeredAt: ago(60 + step * 30), lastMarketingAt: ago(30) });
+      continue;
+    }
+    seen.push(template.id);
+    p = profile({
+      registeredAt: ago(400),
+      lastMarketingAt: ago(30),
+      lastMarketingCategory: template.category,
+      campaignLastSentAt: new Map([...p.campaignLastSentAt, [template.id, ago(30)]]),
+      sentTopicAt: new Map([...p.sentTopicAt, [template.topic, ago(30)]]),
+    });
   }
-});
-
-test("a completed free visit ends Track A", () => {
-  const done = trackB(1);
-  for (const tpl of TRACK_A) {
-    assert.strictEqual(blocks(tpl, done), "free_visit_already_used", tpl.id);
-  }
+  assert.ok(seen.length > 0, "nothing was ever selected");
+  assert.ok(!seen.some((id) => TRACK_A.some((x) => x.id === id)), `a Track A email was selected: ${seen.join(", ")}`);
 });
 
 test("a member never receives Track A", () => {
@@ -250,28 +273,7 @@ test("a member never receives Track A", () => {
   }
 });
 
-test("THE LAST REMINDER IS THE LAST REMINDER", () => {
-  /*
-   * The day 45 email says "this is the last time we will bring this up". A
-   * promise the scheduler cannot keep is worse copy than no promise.
-   */
-  const closed = profile({ freeVisitSequenceClosed: true });
-  for (const tpl of TRACK_A) {
-    if (tpl.finalFreeVisitReminder) continue;
-    assert.strictEqual(blocks(tpl, closed), "free_visit_sequence_closed", tpl.id);
-  }
-  /* And the sequence is closed by the campaign that makes the promise. */
-  assert.strictEqual(
-    TRACK_A.find((x) => x.finalFreeVisitReminder).id,
-    FINAL_FREE_VISIT_CAMPAIGN_ID
-  );
-});
 
-test("Track A emails wait for their day", () => {
-  assert.strictEqual(blocks(t("nonmember_free_visit_v2"), profile({ registeredAt: ago(1) })), "lifecycle_not_due");
-  assert.strictEqual(blocks(t("nonmember_free_visit_final_v1"), profile({ registeredAt: ago(30) })), "lifecycle_not_due");
-  assert.ok(allows(t("nonmember_free_visit_final_v1"), profile({ registeredAt: ago(46) })));
-});
 
 test("nothing is sold before the free visit is settled", () => {
   /* A membership pitch at day 15 used to land between the second and third
@@ -400,30 +402,6 @@ test("the sequence does not let unrelated mail through its shorter floor", () =>
 /* 5. Selection, end to end                                           */
 /* ================================================================== */
 
-test("a new account starts Track A and walks it in order", () => {
-  const seen = [];
-  let p = profile({ registeredAt: ago(3), lastMarketingAt: null, everMarketed: false });
-
-  for (let step = 0; step < 4; step += 1) {
-    const { template } = selectCampaign(p, { annualPricingWorking: false });
-    if (!template) break;
-    seen.push(template.id);
-    /* Walk the clock forward to the next campaign's day and record the send. */
-    const nextDay = (TRACK_A[step + 1] || {}).lifecycleDay || 120;
-    p = profile({
-      registeredAt: ago(400),
-      now: NOW,
-      lastMarketingAt: ago(30),
-      lastMarketingCategory: template.category,
-      campaignLastSentAt: new Map([...p.campaignLastSentAt, [template.id, ago(30)]]),
-      sentTopicAt: new Map([...p.sentTopicAt, [template.topic, ago(30)]]),
-      freeVisitSequenceClosed: template.id === FINAL_FREE_VISIT_CAMPAIGN_ID,
-    });
-    void nextDay;
-  }
-
-  assert.deepStrictEqual(seen, TRACK_A.map((x) => x.id), "Track A out of order");
-});
 
 test("after the final reminder the person leaves Track A for good", () => {
   const closed = profile({

@@ -348,14 +348,15 @@ test("a campaign never reaches the wrong audience", () => {
 });
 
 test("a campaign rests for fifteen months before it can repeat", () => {
-  const fresh = profile({ campaignLastSentAt: new Map([["nonmember_free_visit_v2", ago(200)]]) });
-  assert.strictEqual(blocks(t("nonmember_free_visit_v2"), fresh), "campaign_cooldown");
+  const id = "nonmember_membership_intro_v1";
+  const fresh = profile({ campaignLastSentAt: new Map([[id, ago(200)]]) });
+  assert.strictEqual(blocks(t(id), fresh), "campaign_cooldown");
 
   const stale = profile({
-    campaignLastSentAt: new Map([["nonmember_free_visit_v2", ago(500)]]),
-    sentTopicAt: new Map([["free_visit", ago(500)]]),
+    campaignLastSentAt: new Map([[id, ago(500)]]),
+    sentTopicAt: new Map([[t(id).topic, ago(500)]]),
   });
-  assert.ok(allows(t("nonmember_free_visit_v2"), stale), "should be reusable after the cooldown");
+  assert.ok(allows(t(id), stale), "should be reusable after the cooldown");
 });
 
 test("a topic rests for 90 days", () => {
@@ -374,21 +375,17 @@ test("the same category may follow itself, but never by preference", () => {
   assert.ok(allows(t("nonmember_one_time_v1"), p));
 });
 
-test("the free first visit is never advertised to somebody who used it", () => {
-  assert.strictEqual(
-    blocks(t("nonmember_free_visit_v2"), profile({ freeVisitUsed: true })),
-    "free_visit_already_used"
-  );
-});
-
-test("an existing customer is never welcomed as a new one", () => {
-  // The product would still grant the entitlement, but "thanks for setting up
-  // your account" is wrong for somebody who has been booking for a year.
-  assert.strictEqual(
-    blocks(t("nonmember_free_visit_v2"), profile({ everBooked: true })),
-    "already_an_existing_customer"
-  );
-  assert.ok(allows(t("nonmember_free_visit_v2"), profile({ registeredAt: ago(3) })));
+test("the Free Visit program has ended: its emails are never sent to anyone", () => {
+  // Owner, 2026-12-12. Every Track A email offers the Free Visit.
+  for (const id of ["nonmember_free_visit_v2", "nonmember_free_visit_ideas_v1", "nonmember_free_visit_still_yours_v1", "nonmember_free_visit_final_v1"]) {
+    for (const p of [profile(), profile({ registeredAt: ago(3) }), profile({ registeredAt: ago(60) })]) {
+      assert.strictEqual(blocks(t(id), p), "free_visit_program_ended", id);
+    }
+  }
+  // Nothing eligible anywhere in the library links /book/free.
+  for (const x of ALL_TEMPLATES) {
+    if (x.ctaRoute === "bookFree") assert.strictEqual(blocks(x, profile({ registeredAt: ago(60) })), "free_visit_program_ended", x.id);
+  }
 });
 
 test("annual campaigns stay suppressed while the prices are broken", () => {
@@ -464,9 +461,9 @@ test("activation waits for its day, then gives up", () => {
 });
 
 test("lifecycle emails wait for their day", () => {
-  const fresh = profile({ registeredAt: ago(1) });
-  assert.strictEqual(blocks(t("nonmember_free_visit_v2"), fresh), "lifecycle_not_due");
-  assert.ok(allows(t("nonmember_free_visit_v2"), profile({ registeredAt: ago(3) })));
+  const fresh = profile({ registeredAt: ago(50) });
+  assert.strictEqual(blocks(t("nonmember_membership_intro_v1"), fresh), "lifecycle_not_due");
+  assert.ok(allows(t("nonmember_membership_intro_v1"), profile({ registeredAt: ago(53) })));
 });
 
 test("seasonal emails only send in season", () => {
@@ -487,10 +484,12 @@ test("a missing date reads as never, not as now", () => {
 /* 6. Selection                                                        */
 /* ------------------------------------------------------------------ */
 
-test("a brand new account starts at the beginning of the sequence", () => {
-  const p = profile({ registeredAt: ago(3), lastMarketingAt: null });
+test("a new account starts at the first lifecycle email still offered (no Free Visit)", () => {
+  const early = selectCampaign(profile({ registeredAt: ago(3), lastMarketingAt: null }), { annualPricingWorking: false });
+  assert.ok(!early.template || early.template.category !== "free_visit", "a Free Visit email was selected");
+  const p = profile({ registeredAt: ago(53), lastMarketingAt: null });
   const { template } = selectCampaign(p, { annualPricingWorking: false });
-  assert.strictEqual(template.id, "nonmember_free_visit_v2");
+  assert.strictEqual(template.id, "nonmember_membership_intro_v1");
 });
 
 test("activation outranks everything else for a new member", () => {
@@ -506,12 +505,12 @@ test("activation outranks everything else for a new member", () => {
 test("the lifecycle is walked in order, not skipped", () => {
   const p = profile({
     registeredAt: ago(300),
-    campaignLastSentAt: new Map([["nonmember_free_visit_v2", ago(200)]]),
-    sentTopicAt: new Map([["free_visit", ago(200)]]),
-    lastMarketingCategory: "free_visit",
+    campaignLastSentAt: new Map([["nonmember_membership_intro_v1", ago(200)]]),
+    sentTopicAt: new Map([[t("nonmember_membership_intro_v1").topic, ago(200)]]),
+    lastMarketingCategory: "membership",
   });
   const { template } = selectCampaign(p, { annualPricingWorking: false });
-  assert.strictEqual(template.id, "nonmember_free_visit_ideas_v1", "day 7 should follow day 2");
+  assert.strictEqual(template.id, "nonmember_one_time_v1", "day 66 should follow day 52");
 });
 
 test("the frequency floor holds even when something is due", () => {

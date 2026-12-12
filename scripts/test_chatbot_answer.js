@@ -100,10 +100,12 @@ const one = (content) => [{ role: "user", content }];
 
   console.log("\nWhen the AI cannot answer: the knowledge base does");
   const ask = (q) => fallbackAnswer(q);
-  await check("Free Visit: free, to-do list, NO repairs or labor, no account, the right link", async () => {
-    const a = ask("What is the Free Visit?");
-    assert.strictEqual(a.key, "free_visit");
-    assert.ok(/not included/i.test(a.text) && /book\/free/.test(a.text) && /without an account/i.test(a.text), a.text);
+  await check("Free Visit: the program has ended; the answer says so and gives the current options", async () => {
+    for (const q of ["What is the Free Visit?", "Is the first visit free?", "Do you do free estimates for small jobs?"]) {
+      const a = ask(q);
+      assert.strictEqual(a.key, "no_free_visit", q);
+      assert.ok(/no longer offers a free visit/.test(a.text) && /book\/handyman/.test(a.text) && !/book\/free/.test(a.text), a.text);
+    }
   });
   await check("One-Time Visit: $99, one small task, up to 90 minutes", async () => {
     const a = ask("What is a one-time visit?");
@@ -156,10 +158,10 @@ const one = (content) => [{ role: "user", content }];
     console.error = (line) => logs.push(String(line));
     try {
       const text = await answerQuestion(one("What is the Free Visit?"), (t) => got.push(t), "What is the Free Visit?");
-      assert.ok(/Repairs and labor are not included/.test(text), text);
+      assert.ok(/no longer offers a free visit/.test(text), text);
       assert.strictEqual(got.join(""), text);
       const line = logs.find((l) => l.includes("chatbot_provider_failed"));
-      assert.ok(line && /"code":"no_api_key"/.test(line) && /"fallback":"free_visit"/.test(line), line);
+      assert.ok(line && /"code":"no_api_key"/.test(line) && /"fallback":"no_free_visit"/.test(line), line);
       assert.ok(!/sk-/.test(logs.join(" ")), "no key in logs");
     } finally {
       console.error = realError;
