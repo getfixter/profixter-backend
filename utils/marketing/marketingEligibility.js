@@ -430,6 +430,15 @@ function templateEligible(template, profile, options = {}) {
     if (daysSince(profile.registeredAt, now) < 90) return no("account_too_new_for_reintro");
   }
 
+  /*
+   * The Free Visit program has ended (owner, 2026-12-12). The Track A emails
+   * that offer it ("Your Free Visit is still available") are never sent again.
+   * Their rows stay in the library so past sends remain readable in history.
+   */
+  if (template.requiresFreeVisitEligible || template.category === "free_visit" || template.ctaRoute === "bookFree") {
+    return no("free_visit_program_ended");
+  }
+
   if (template.requiresFreeVisitEligible) {
     if (profile.freeVisitUsed) return no("free_visit_already_used");
     /* One is booked. Telling them to book it is telling them nothing. */
