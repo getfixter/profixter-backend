@@ -2065,7 +2065,14 @@ router.post(
         metadata,
         payment_intent_data: { metadata },
         success_url: `${CLIENT_URL}/book/confirmation?booking_id=${booking._id}&session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${CLIENT_URL}/book?visit=full-day&canceled=true&booking_id=${booking._id}`,
+        /*
+         * Mobile redesign (2026-12): a Full Day chosen in Book a Handyman goes
+         * back there, where the draft (day, job, address) is waiting and the
+         * pending checkout is released; the Full Day page keeps its own URL.
+         */
+        cancel_url: String(req.body.returnTo || "") === "handyman"
+          ? `${CLIENT_URL}/book/handyman?canceled=1&booking_id=${booking._id}`
+          : `${CLIENT_URL}/book?visit=full-day&canceled=true&booking_id=${booking._id}`,
         expires_at: Math.floor(pageExpiresAt.getTime() / 1000),
       };
       if (stripeCustomerId) sessionConfig.customer = stripeCustomerId;

@@ -72,7 +72,7 @@ module.exports = {
       "Basic - $149/mo: book 1 visit at a time, as often as you need; small fixes and regular maintenance; labor only.",
       "Plus - $249/mo: everything in Basic; book up to 2 visits at a time; basic materials for small tasks; priority on open scheduling slots.",
       "Premium - $349/mo: everything in Plus; one Priority Visit per month.",
-      "Elite - $499/mo: everything in Premium; two Priority Visits per month; one full project day per month (up to 8 hours); 10% off home improvement projects (roofing, remodeling, kitchen).",
+      "Elite - $499/mo: everything in Premium; one Priority (emergency) Visit per month; one full project day per month (up to 8 hours); 10% off home improvement projects (roofing, remodeling, kitchen).",
       "Priority Visits help when a Member needs service before the next standard appointment slot, subject to Fixter availability.",
       "All plans serve Nassau and Suffolk County only. Compare plans at plansUrl.",
     ],

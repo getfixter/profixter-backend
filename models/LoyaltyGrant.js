@@ -129,6 +129,13 @@ const LoyaltyGrantSchema = new mongoose.Schema(
     smsNotifiedAt: { type: Date, default: null },
 
     expiryNotifiedAt: { type: Date, default: null },
+
+    /**
+     * When the member dismissed the one-time "you earned this" popup on the
+     * booking page (mobile redesign, 2026-12). Stored on the server so the
+     * popup does not come back on another phone or after clearing storage.
+     */
+    acknowledgedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

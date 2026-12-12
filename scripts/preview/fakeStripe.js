@@ -112,6 +112,15 @@ function createFakeStripeFactory({ log = console.log, publicBase = "http://local
         );
       }
     }
+    // One-off visit prices (One-Time Visit, Full Day): the booking checkouts look them up by id.
+    const oneOff = [
+      [process.env.STRIPE_PRICE_ONE_TIME_HANDYMAN_VISIT, 9900, "one_time_visit"],
+      [process.env.STRIPE_PRICE_FULL_DAY_VISIT || "price_1TwpIBBw0RtvSZjMFt9joupF", 49900, "full_day_visit"],
+    ];
+    for (const [id, amountCents, kind] of oneOff) {
+      if (!id || state.prices.has(id)) continue;
+      state.prices.set(id, { ...priceObject(id, { amountCents, interval: null }), type: "one_time", recurring: null, nickname: kind, metadata: { kind } });
+    }
     for (const c of customers) {
       state.customers.set(c.id, {
         id: c.id,

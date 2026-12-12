@@ -1379,7 +1379,7 @@ async function customerUpgradeOptions({ bookingId, user, now = new Date() }) {
   if (inside && !exemptionEligible) {
     blocker = {
       code: "LEAD_TIME",
-      message: "Membership visits are booked at least 7 days ahead, and your account has already used its one exception for a first visit. A One-Time Visit keeps this time.",
+      message: "This time isn't open for a membership visit. A One-Time Visit keeps this time.",
     };
   } else if (home) {
     try {
@@ -1523,7 +1523,7 @@ async function startCustomerUpgrade({ bookingId, user, kind, plan = "", billingC
       if (error?.code !== "LEAD_TIME_OVERRIDE_REQUIRED") throw error;
       throw new ConversionError(
         "LEAD_TIME",
-        "Membership visits are booked at least 7 days ahead, and your account has already used its one exception for a first visit. A One-Time Visit keeps this time.",
+        "This time isn't open for a membership visit. A One-Time Visit keeps this time.",
         409
       );
     }

@@ -239,6 +239,48 @@ router.get("/manage/address/:addressId", auth, async (req, res) => {
   }
 });
 
+/*
+ * Mobile redesign (2026-12): before a customer confirms an upgrade or
+ * downgrade, show the price and the date it takes effect. This reuses the
+ * exact admin preview (Stripe invoices.createPreview with the same proration
+ * the PATCH below applies), scoped to the signed-in customer's own home.
+ * Read-only: nothing is changed at Stripe. The admin confirm token is not
+ * returned; the customer confirms through the PATCH below, as before.
+ */
+router.get("/manage/address/:addressId/plan-change/preview", auth, async (req, res) => {
+  const { previewPlanChange, MembershipActionError } = require("../utils/admin/membershipActions");
+  try {
+    const { addressId } = req.params;
+    if (!mongoose.isValidObjectId(addressId)) {
+      return res.status(400).json({ message: "Invalid addressId", code: "INVALID_ADDRESS_ID" });
+    }
+    if (await refuseIfGiftOnly(req, res, addressId, "change_plan")) return;
+    const preview = await previewPlanChange({
+      userId: req.user.id,
+      addressId,
+      plan: req.query.plan,
+      cycle: req.query.billingCycle,
+    });
+    const { previewToken, expiresAt, ...shown } = preview;
+    return res.json(shown);
+  } catch (err) {
+    if (err instanceof MembershipActionError) {
+      const CUSTOMER_WORDING = {
+        NO_MEMBERSHIP: "This home has no membership to change.",
+        PAYMENT_ISSUE: "There is a payment problem on this membership. Update your card first, then change the plan.",
+        NOT_STRIPE_MANAGED: "This membership can't be changed online. Call us and we'll change it for you.",
+        CANCELLATION_SCHEDULED: "A cancellation is scheduled. Keep your membership first, then change the plan.",
+        STRIPE_LINK_UNCERTAIN: "This membership can't be changed online. Call us and we'll change it for you.",
+        NO_CHANGE: "That is already your plan.",
+        FORBIDDEN_RECORD: "This account can't change a membership.",
+      };
+      return res.status(err.status).json({ message: CUSTOMER_WORDING[err.code] || err.message, code: err.code });
+    }
+    console.error("GET /subscriptions/manage/address/:addressId/plan-change/preview error:", err?.message || err);
+    return res.status(500).json({ message: "We could not price this change. Nothing was changed." });
+  }
+});
+
 router.patch("/manage/address/:addressId", auth, async (req, res) => {
   const { addressId } = req.params;
   // Changing plan means changing a Stripe subscription. A gift has none, and
@@ -470,6 +512,31 @@ router.patch("/manage/address/:addressId", auth, async (req, res) => {
  * annual member gets the annual framing, a member who joined yesterday gets a
  * meter at zero with a real date on it.
  */
+/*
+ * The booking page shows a newly earned Loyalty Benefit once. Dismissing it
+ * stamps acknowledgedAt on the member's own grant, so it never returns, on
+ * any device. Idempotent: a second call changes nothing.
+ */
+router.post("/loyalty/grants/:grantId/acknowledge", auth, async (req, res) => {
+  try {
+    const { grantId } = req.params;
+    if (!mongoose.isValidObjectId(grantId)) {
+      return res.status(400).json({ message: "Invalid grant id" });
+    }
+    const LoyaltyGrant = require("../models/LoyaltyGrant");
+    const grant = await LoyaltyGrant.findOneAndUpdate(
+      { _id: grantId, user: req.user.id },
+      [{ $set: { acknowledgedAt: { $ifNull: ["$acknowledgedAt", "$$NOW"] } } }],
+      { new: true }
+    ).lean();
+    if (!grant) return res.status(404).json({ message: "Not found" });
+    return res.json({ ok: true, acknowledgedAt: grant.acknowledgedAt });
+  } catch (err) {
+    console.error("POST /subscriptions/loyalty/grants/:grantId/acknowledge error:", err?.message || err);
+    return res.status(500).json({ message: "Server error" });
+  }
+});
+
 router.get("/loyalty/address/:addressId", auth, async (req, res) => {
   try {
     const { addressId } = req.params;

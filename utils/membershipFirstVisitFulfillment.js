@@ -252,7 +252,7 @@ async function needsAdmin(draft, reason, { user, home }) {
           "",
           "Thank you - your Profixter membership is active.",
           reason === "member_lead_time"
-            ? `We couldn't book your visit for ${when}: member visits are booked at least 7 days ahead.`
+            ? `We couldn't book your visit for ${when}: that time isn't open for a membership visit.`
             : `We couldn't book your visit for ${when}, because that time was just taken.`,
           "",
           `Please pick another time here: ${CLIENT_URL}/book/handyman`,

@@ -55,7 +55,7 @@ const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 200;
 const MAX_RANGE_DAYS = 62;
 const ROW_FIELDS =
-  "_id bookingNumber date scheduledStart scheduledEnd status bookingType accessType isFreeFirstVisit guestRequestId freeVisitChannel freeVisitPurpose freeVisitReview name phone user address city state zip assignedFixterId assignedFixterName paymentState paymentHoldExpiresAt reservationIssue freeVisitConversion updatedAt cancellationRequest guestCheckout manualSchedule.durationMinutes manualSchedule.outsidePublicHours";
+  "_id bookingNumber date scheduledStart scheduledEnd status bookingType accessType isFreeFirstVisit guestRequestId freeVisitChannel freeVisitPurpose freeVisitReview name phone user address city state zip assignedFixterId assignedFixterName paymentState paymentHoldExpiresAt reservationIssue freeVisitConversion updatedAt cancellationRequest guestCheckout manualSchedule.durationMinutes manualSchedule.outsidePublicHours note images";
 
 const VIEWS = new Set(["today", "tomorrow", "week", "range", "needs_action"]);
 /* Default statuses: everything except Canceled (the old calendar counted those, J-16). */
@@ -192,7 +192,18 @@ function toJobRow(booking, now = new Date()) {
     flags: jobFlags(booking, now),
     timing: timingLabel(booking, now),
     updatedAt: booking.updatedAt ? new Date(booking.updatedAt).toISOString() : null,
+    // Mobile redesign (2026-12): the Today/Tomorrow cards show what the job is
+    // and up to three photo thumbnails, so a glance answers "what is this?".
+    // The detail view (jobDetail) overrides both with the full values.
+    description: shortDescription(booking.note),
+    photos: (booking.images || []).slice(0, 3).map(String),
+    photoCount: (booking.images || []).length,
   };
+}
+
+function shortDescription(note) {
+  const text = String(note || "").replace(/\s+/g, " ").trim();
+  return text.length > 180 ? `${text.slice(0, 177).trimEnd()}…` : text;
 }
 
 /* ------------------------------ needs action ----------------------------- */

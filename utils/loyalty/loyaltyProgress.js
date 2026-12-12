@@ -123,6 +123,7 @@ function serializeGrant(grant, now = new Date()) {
       !!grant.effectiveUntil &&
       new Date(grant.effectiveUntil).getTime() > now.getTime(),
     pendingFreeMonth: grant.rewardKind === "free_month" && grant.status === "applied",
+    acknowledgedAt: grant.acknowledgedAt || null,
   };
 }
 

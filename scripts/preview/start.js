@@ -54,6 +54,8 @@ function previewEnv({ port, frontend }) {
     STRIPE_SECRET_KEY: "sk_test_preview_fake_not_a_real_key",
     STRIPE_WEBHOOK_SECRET: "whsec_preview_fake_not_a_real_secret",
     STRIPE_RECONCILIATION_ENABLED: "false",
+    // Fake price ids so the One-Time Visit checkout opens (the fake Stripe registers them).
+    STRIPE_PRICE_ONE_TIME_HANDYMAN_VISIT: "price_preview_one_time_visit",
     S3_BUCKET: "preview-local-bucket",
     S3_REGION: "us-east-1",
     AWS_REGION: "us-east-1",

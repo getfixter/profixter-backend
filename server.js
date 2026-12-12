@@ -222,6 +222,8 @@ app.use("/api/subscriptions", require("./routes/subscriptions"));
 // Guest checkout first: the bookings router's /:id routes would otherwise claim these paths.
 app.use("/api/bookings/guest", require("./routes/guestBookings"));
 app.use("/api/bookings", require("./routes/bookings"));
+// A customer's own visits: self-serve reschedule of included member visits (mobile redesign, 2026-12).
+app.use("/api/my-visits", require("./routes/myVisits"));
 app.use("/api/pay", require("./routes/pay"));
 app.use("/api/requests", require("./routes/requests"));
 app.use("/api/free-visit-requests", require("./routes/freeVisitRequests"));

@@ -623,8 +623,8 @@ async function main() {
       [P.memberBooking, ["await createBooking("], "onClick={handleBookNow}"],
       [P.oneTime, ["await createOneTimeVisitCheckout("], "onClick={submit}"],
       [P.fullDay, ["await bookIncludedFullDay(", "await createFullDayCheckout("], "onClick={submit}"],
-      /* Book a Handyman (CX4): member visit, one-time checkout, membership checkout. */
-      [P.handyman, ["await createBooking(", "await createOneTimeVisitCheckout(", 'await API.post("/api/stripe/checkout/create-checkout-session"'], 'data-action="book-handyman"'],
+      /* Book a Handyman (CX4): member visit, one-time checkout, membership checkout; Full Day included and paid (mobile redesign 2026-12). */
+      [P.handyman, ["await createBooking(", "await bookIncludedFullDay(", "await createFullDayCheckout(", "await createOneTimeVisitCheckout(", 'await API.post("/api/stripe/checkout/create-checkout-session"'], 'data-action="book-handyman"'],
       /* /join: the membership checkout only. */
       [P.join, ['await API.post("/api/stripe/checkout/create-checkout-session"'], 'data-action="join-pay"'],
     ]) {
