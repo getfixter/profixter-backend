@@ -9,6 +9,13 @@
  *
  *   node scripts/test_free_visit_request.js
  */
+/*
+ * The Free Visit program ended (2026-12-12) and new free visits are refused by
+ * default (utils/freeVisit/program). This suite covers free visits already on
+ * record - the flow that made them, and what happens to them now - so it
+ * reopens the program for its own process only.
+ */
+process.env.FREE_VISIT_PROGRAM_OPEN = "true";
 const assert = require("assert");
 const express = require("express");
 const mongoose = require("mongoose");
@@ -128,6 +135,22 @@ async function main() {
     attribution: { utmSource: "fb", fbclid: "IwAR123", fbclidAt: 1760000000000, nested: { no: 1 } },
     fbp: "fb.1.1760000000000.123456",
   };
+
+  console.log("\nThe program has ended");
+  await test("by default a new request is refused with 410 FREE_VISIT_ENDED and nothing is saved", async () => {
+    delete process.env.FREE_VISIT_PROGRAM_OPEN;
+    try {
+      const before = await Request.countDocuments({});
+      const refused = await post({ ...good, eventId: "evt-program-ended" }, [png]);
+      assert.strictEqual(refused.status, 410, JSON.stringify(refused.body));
+      assert.strictEqual(refused.body.code, "FREE_VISIT_ENDED");
+      assert.match(refused.body.message, /no longer offers a free visit/);
+      assert.match(refused.body.message, /book\/handyman/);
+      assert.strictEqual(await Request.countDocuments({}), before, "nothing saved");
+    } finally {
+      process.env.FREE_VISIT_PROGRAM_OPEN = "true";
+    }
+  });
 
   console.log("\nA one-step request");
   let first;

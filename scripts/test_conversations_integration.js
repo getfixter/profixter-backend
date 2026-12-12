@@ -54,10 +54,10 @@ responder.setClientFactory(() => ({
   },
 }));
 const decision = (over = {}) => ({
-  intent: "interested_free_visit",
+  intent: "interested_booking",
   should_reply: true,
-  reply: "Hi Pat, glad you asked! Your first visit is free - up to 90 minutes of real handyman work on one job, no card needed. You can pick a time that suits you here:",
-  link: "free_visit",
+  reply: "Hi Pat, glad you asked! Profixter no longer offers a free visit, but a One-Time Visit is $99 for up to 90 minutes on your faucet. Pick an open time here:",
+  link: "handyman",
   escalate: false,
   escalation_reason: "",
   summary: "Pat in Lindenhurst wants the leaky faucet fixed",
@@ -113,7 +113,7 @@ async function main() {
     assert.strictEqual(out.status, "reply_proposed");
     const a = await GrowthAction.findOne({ type: "conversation_reply" }).lean();
     assert.strictEqual(a.status, "shadow", "engine off -> watch-only");
-    assert.match(a.payload.reply, /https:\/\/www\.profixter\.com\/book\/free\?utm_source=ghl_sms&utm_medium=conversation&utm_campaign=cold_outreach_reply&utm_content=/);
+    assert.match(a.payload.reply, /https:\/\/www\.profixter\.com\/book\/handyman\?utm_source=ghl_sms&utm_medium=conversation&utm_campaign=cold_outreach_reply&utm_content=/);
     assert.strictEqual(ghlCalls.filter((c) => c.method !== "GET").length, 0, "nothing sent");
     const run = await AgentRun.findOne({ agent: "conversation" }).lean();
     assert.strictEqual(run.trigger, "event");
@@ -127,6 +127,9 @@ async function main() {
       "I'll give you 20% off your first month.",
       "That repair would be about $250.",
       "Book here: www.profixter.com/book/free",
+      /* The Free Visit program ended (2026-12-12): never offered again. */
+      "Your first visit is free - pick a time online.",
+      "Book your free visit and we'll go over your list.",
     ];
     for (const reply of bad) {
       nextDecision = decision({ reply });

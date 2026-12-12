@@ -52,7 +52,7 @@ const GOOD_POST = {
   summary:
     "Fall on Long Island means gutters full of leaves and drafty doors. Your first Profixter visit is free: we walk through your to-do list with you and help you choose the right service. Book it online in a minute.",
   title: "Get your home ready for fall",
-  url: "https://www.profixter.com/book/free?utm_source=google&utm_medium=organic&utm_campaign=gbp_fall_prep",
+  url: "https://www.profixter.com/book/handyman?utm_source=google&utm_medium=organic&utm_campaign=gbp_fall_prep",
   reason: "seasonal",
 };
 

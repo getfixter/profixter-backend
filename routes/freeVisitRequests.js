@@ -358,7 +358,14 @@ function logOutcomes(requestId, label, results) {
   });
 }
 
-router.post("/", ipLimit, photoUpload(upload), sanitizeUploadedPhotos, async (req, res) => {
+/* The Free Visit program ended (2026-12-12): no new requests (utils/freeVisit/program). */
+function programOpen(req, res, next) {
+  const { FREE_VISIT_ENDED, freeVisitProgramOpen } = require("../utils/freeVisit/program");
+  if (!freeVisitProgramOpen()) return res.status(410).json(FREE_VISIT_ENDED);
+  return next();
+}
+
+router.post("/", ipLimit, programOpen, photoUpload(upload), sanitizeUploadedPhotos, async (req, res) => {
   try {
     const body = req.body || {};
     const name = clean(body.name, 120);

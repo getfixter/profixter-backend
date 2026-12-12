@@ -11,7 +11,8 @@ const { factSheet, LINKS, SITE } = require("./knowledge");
  *   - no booking: replies may never claim or offer to book, hold or confirm a
  *     visit; the homeowner books on the website
  *   - no URLs from the model: the code appends one tracked link chosen from
- *     a fixed list (free visit, plans, one-time, renovation)
+ *     a fixed list (book a handyman, plans, one-time, renovation)
+ *   - never offers the Free Visit, which has ended (2026-12-12)
  *   - dollar amounts only if they match the live catalogue
  *   - no discounts, guarantees, warranties or availability promises
  *   - SMS replies stay short
@@ -31,17 +32,20 @@ const FORBIDDEN_RE = /\b(\d+\s?%\s?off|discount|coupon|promo code|special offer|
 const CLOSER_RE =
   /^\s*(?:(?:ok(?:ay)?|k+|kk|thanks?(?: you)?(?: so much| very much)?|thx|ty|thank u|cool|great|perfect|sounds good|got it|will do|noted|no|nope|nah|no thanks?(?: you)?|not interested|not now|maybe later|all set|good|nice|lol|haha+|bye|have a good (?:day|one|night|weekend)|you too|same to you|god bless|appreciate it)[\s.!,]*)+[\p{Extended_Pictographic}\u{FE0F}\u{1F3FB}-\u{1F3FF}\s.!]*$|^[\p{Extended_Pictographic}\u{FE0F}\u{1F3FB}-\u{1F3FF}\p{P}\s]+$/iu;
 const URL_RE = /https?:\/\/|www\.|\.com\b/i;
+/* The Free Visit program ended (2026-12-12): a reply may say so, never offer it. */
+const FREE_OFFER_RE = /\bfree\s+(first\s+)?(visit|estimate|walk-?\s?through|consultation|inspection|assessment)\b|\bfirst visit (is )?free\b/i;
+const ENDED_RE = /\b(no longer|has ended|have ended|ended|discontinued|not offer(ed)? any ?more)\b/i;
 
 const DECISION_SCHEMA = {
   type: "object",
   properties: {
     intent: {
       type: "string",
-      enum: ["interested_free_visit", "question", "membership_or_services", "renovation", "not_interested", "opt_out", "wrong_number", "complaint", "needs_human", "no_reply_needed"],
+      enum: ["interested_booking", "question", "membership_or_services", "renovation", "not_interested", "opt_out", "wrong_number", "complaint", "needs_human", "no_reply_needed"],
     },
     should_reply: { type: "boolean" },
     reply: { type: "string", description: "The reply text without any link, or empty" },
-    link: { type: "string", enum: ["free_visit", "plans", "one_time", "renovation", "kitchen_bath", "none"] },
+    link: { type: "string", enum: ["handyman", "plans", "one_time", "renovation", "kitchen_bath", "none"] },
     escalate: { type: "boolean" },
     escalation_reason: { type: "string" },
     summary: { type: "string", description: "One line: who this is and what they want" },
@@ -53,14 +57,15 @@ const DECISION_SCHEMA = {
 const POLICY = `You are Profixter's conversation assistant, replying on Profixter's behalf to a Long Island homeowner who wrote to us (by text or email). Be warm, brief, plain-spoken and honest, like a helpful local business owner. One reply at a time; never pushy, never repetitive.
 
 PRIORITIES
-1. The free first visit: if they are interested or curious, explain it accurately and point them to book it themselves online (link: free_visit).
+1. A job to get done: point them to book a handyman themselves online, picking an open time on the live calendar (link: handyman).
 2. If they ask about regular help, membership or one-off jobs, explain those options (link: plans or one_time).
-3. Only if they specifically want other work (a bathroom, kitchen, roof, siding, bigger project), mention Profixter also does renovations (link: renovation or kitchen_bath). Don't force the free visit on someone who clearly wants something else.
+3. Only if they specifically want other work (a bathroom, kitchen, roof, siding, bigger project), mention Profixter also does renovations (link: renovation or kitchen_bath). Don't push a booking on someone who clearly wants something else.
 
 HARD RULES
 - You never book, schedule, hold, move or confirm visits, and never say you will. The homeowner books on the website. You cannot see the calendar: never promise a day or time.
 - Use only the facts provided. If they ask something the facts don't answer (insurance, licenses, warranties, exact availability, unusual jobs, prices of specific repairs, complaints, billing, anything legal), set escalate=true and reply briefly that someone from the team will follow up.
 - Never offer discounts, deals, guarantees or anything not in the facts. Never invent services.
+- Profixter no longer offers a Free Visit (the program has ended). Never offer one, never call any visit free, and never suggest a free estimate or walkthrough. If they ask about it, say plainly that it has ended and point them to booking a handyman (link: handyman) or the plans.
 - Do NOT write any link or website address in the reply; choose "link" and the system adds the right one.
 - Messaging is business-only. Thanks, "ok", goodbyes, rejections, small talk and anything unrelated to getting help with their home get NO reply (should_reply=false, intent no_reply_needed or not_interested).
 - If they ask to stop, are not interested, say wrong number, or are hostile: should_reply=false (intent opt_out / not_interested / wrong_number / complaint). Never argue or try to change their mind.
@@ -93,6 +98,7 @@ function checkReply(reply, { channel, allowedAmounts }) {
   if (BOOKING_CLAIM_RE.test(reply)) problems.push("claims or offers a booking");
   if (FORBIDDEN_RE.test(reply)) problems.push("discount, guarantee or availability promise");
   if (URL_RE.test(reply)) problems.push("contains a link or web address");
+  if (FREE_OFFER_RE.test(reply) && !ENDED_RE.test(reply)) problems.push("offers the Free Visit, which has ended");
   for (const m of reply.matchAll(/\$\s?(\d[\d,]*)/g)) {
     const n = Number(m[1].replace(/,/g, ""));
     if (!allowedAmounts.has(n)) problems.push(`unknown price $${n}`);

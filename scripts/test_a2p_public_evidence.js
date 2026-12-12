@@ -48,6 +48,14 @@
  * ("sms_service.phone_change.v1"). The six places are pinned, each box's words
  * exactly; the phone sign-up screen still has no box and no marketing wording.
  *
+ * 2026-12-12: the Free Visit program ended and /book/free redirects to Book a
+ * Handyman. The no-account place is now the checkout without an account (the
+ * Full Day panel, BackEnd routes/guestBookings.js): the same mechanism - no
+ * checkbox, a line under the pay button, that one visit only - with its own
+ * line, GUEST_CHECKOUT_CONSENT_TEXT. Still six places; the pages say so, keep
+ * the old Free Visit requests' stored line as history, and never link
+ * /book/free.
+ *
  * These cases need the sibling FrontEnd checkout and skip loudly without it,
  * the same arrangement test_sms_consent_mechanics.js uses and for the same
  * reason: a compliance assertion that silently stopped running would be worse
@@ -60,6 +68,10 @@ const path = require("path");
 const FRONTEND = path.join(__dirname, "..", "..", "FrontEnd");
 const SIGNUP_PAGE = path.join(FRONTEND, "app", "(auth)", "signup", "page.tsx");
 const FRONTEND_PRESENT = fs.existsSync(SIGNUP_PAGE);
+
+function P_FULL_DAY() {
+  return path.join(FRONTEND, "app", "components", "booking", "FullDayVisitPanel.tsx");
+}
 
 const P = {
   signup: SIGNUP_PAGE,
@@ -88,15 +100,17 @@ const P = {
   handyman: path.join(FRONTEND, "app", "components", "booking4", "HandymanBooker.tsx"),
   /* The membership homepage's purchase path (/join, 2026-12). */
   join: path.join(FRONTEND, "app", "components", "join", "MembershipJoin.tsx"),
-  guestForm: path.join(FRONTEND, "app", "components", "booking4", "FreeVisitForm.tsx"),
-  guestRoute: path.join(__dirname, "..", "routes", "freeVisitRequests.js"),
+  /* The checkout without an account (2026-12-12; the guest Free Visit form before it). */
+  guestForm: P_FULL_DAY(),
+  guestFormConstants: path.join(FRONTEND, "lib", "guest-checkout.ts"),
+  guestRoute: path.join(__dirname, "..", "routes", "guestBookings.js"),
 };
 
-/** The guest Free Visit line the server accepts as current, read from the route that stores it. */
+/** The no-account checkout line the server accepts, read from the route that stores it. */
 function serverGuestLine() {
   const src = readSource(P.guestRoute);
-  const m = src.match(/const CONTACT_CONSENT_TEXT =\s*"([^"]+)";/);
-  if (!m) throw new Error("routes/freeVisitRequests.js no longer declares CONTACT_CONSENT_TEXT as one string");
+  const m = src.match(/const GUEST_CHECKOUT_CONSENT_TEXT =\s*"([^"]+)";/);
+  if (!m) throw new Error("routes/guestBookings.js no longer declares GUEST_CHECKOUT_CONSENT_TEXT as one string");
   return m[1];
 }
 
@@ -670,23 +684,22 @@ async function main() {
   });
 
   /* ==================================================================== */
-  section("The guest Free Visit request: no account, no checkbox, that one visit only");
+  section("The checkout without an account: no checkbox, that one visit only");
 
   await frontendTest("the line on screen is the line the server stores, word for word", () => {
     /*
-     * routes/freeVisitRequests.js refuses a request whose consentText is not a
-     * line it knows, and stores the one that was shown. The form must send -
-     * and show - the current one exactly.
+     * routes/guestBookings.js refuses a checkout whose consentText is not this
+     * line, and stores it on the visit. The page must send - and show - it exactly.
      */
     const expected = serverGuestLine();
     assert.strictEqual(
       expected,
-      "By requesting a visit, you agree that ProFixter may call or text you about this visit. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out or HELP for help.",
+      "By booking, you agree that ProFixter may call or text you about this visit. Message frequency varies. Msg & data rates may apply. Reply STOP to opt out or HELP for help.",
       "the guest consent line itself changed; re-approve it (and the public pages) before updating this test"
     );
-    const src = readSource(P.guestForm);
-    const shown = (src.match(/const CONTACT_CONSENT_TEXT =\s*"([^"]+)";/) || [])[1];
-    assert.strictEqual(shown, expected, "FreeVisitForm shows different words from the line the server stores");
+    const src = readSource(P.guestFormConstants);
+    const shown = (src.match(/export const GUEST_CHECKOUT_CONSENT_TEXT =\s*"([^"]+)";/) || [])[1];
+    assert.strictEqual(shown, expected, "lib/guest-checkout.ts shows different words from the line the server stores");
   });
 
   await frontendTest("it names the brand, the frequency, the rates, STOP and HELP, and this visit only", () => {
@@ -697,37 +710,40 @@ async function main() {
     assert.ok(!/\boffers?\b|promotion|marketing|discount/i.test(line), "the guest line covers this visit, never marketing");
   });
 
-  await frontendTest("it sits directly under the request button, with the SMS Terms and Privacy linked in a new tab", () => {
+  await frontendTest("it sits under the pay button, shown only without an account, with the SMS Terms and Privacy in a new tab", () => {
     const markup = readMarkup(P.guestForm);
-    const button = markup.indexOf('data-action="review-free-visit"');
-    const start = markup.indexOf("<p", button);
-    assert.ok(button > -1 && start > button, "the request button and the line after it");
+    const button = markup.indexOf("onClick={submit}");
+    const at = markup.indexOf("data-contact-consent", button);
+    assert.ok(button > -1 && at > button, "the pay button and the line after it");
+    const start = markup.lastIndexOf("<p", at);
     const para = markup.slice(start, markup.indexOf("</p>", start) + 4);
-    assert.ok(para.includes("data-contact-consent"), "the paragraph right after the button must be the consent line");
-    assert.ok(para.includes("{CONTACT_CONSENT_TEXT}"), "and it must print the line the form sends");
+    assert.ok(para.includes("{GUEST_CHECKOUT_CONSENT_TEXT}"), "the line must print the constant the checkout sends");
+    assert.ok(/\{!isAuthenticated \? \(\s*<p[^>]*data-contact-consent/.test(markup), "the line is shown only to someone without an account");
     for (const [href, text] of [["/communication-consent#service-texts", "SMS Terms"], ["/privacy", "Privacy"]]) {
       assert.ok(
-        new RegExp(`<a href="${href}" target="_blank" rel="noopener noreferrer">\\s*${text}\\s*</a>`).test(para),
+        new RegExp(`<a href="${href}" target="_blank" rel="noopener noreferrer"[^>]*>\\s*${text}\\s*</a>`).test(para),
         `the guest line must link ${text} (${href}) in a new tab`
       );
     }
-    assert.ok(markup.slice(button, start).indexOf("</button>") > -1, "nothing but the button's close sits between them");
-    assert.strictEqual(markup.slice(markup.indexOf("</button>", button), start).replace(/\s+/g, ""), "</button>", "the line is the very next element");
+    assert.ok(at - button < 1200, "the line sits right under the pay button");
   });
 
-  await frontendTest("the form has no checkbox and sends exactly the line it showed", () => {
-    /*
-     * The owner's design: no account and no box. The press is the act, so the
-     * evidence is the line beside it - and that only holds if the form sends
-     * the very constant it prints.
-     */
+  await frontendTest("the checkout has no SMS checkbox for guests and sends exactly the line it showed", () => {
+    const lib = readMarkup(P.guestFormConstants);
+    assert.ok((lib.match(/consentText: GUEST_CHECKOUT_CONSENT_TEXT,/g) || []).length >= 1, "the checkout must carry the line it showed");
+    assert.ok(!/consentText: (?!GUEST_CHECKOUT_CONSENT_TEXT,)/.test(lib), "and never any other wording");
     const markup = readMarkup(P.guestForm);
-    assert.ok(!/type="checkbox"/.test(markup), "the guest request has no checkbox; a box would be a different, unregistered flow");
-    assert.strictEqual((markup.match(/consentText: CONTACT_CONSENT_TEXT,/g) || []).length, 1, "the request must carry the line it showed");
-    assert.ok(!/consentText: (?!CONTACT_CONSENT_TEXT,)/.test(markup), "and never any other wording");
+    assert.ok(!/type="checkbox"/.test(markup), "a guest checkbox would be a different, unregistered flow");
   });
 
-  /* ==================================================================== */
+  await frontendTest("the retired Free Visit form is not reachable and no page links it", () => {
+    const route = readSource(path.join(FRONTEND, "app", "book", "free", "page.tsx"));
+    assert.ok(/redirect\("\/book\/handyman"\)/.test(route), "/book/free must redirect to Book a Handyman");
+    for (const file of [P.privacy, P.terms, P.consent, P.evidence]) {
+      assert.ok(!readMarkup(file).includes('href="/book/free"'), `${path.basename(path.dirname(file))} still links /book/free`);
+    }
+  });
+
   section("Account settings keep both choices, separate and unticked");
 
   await frontendTest("two separate boxes with the registered wording, neither pre-ticked", () => {
@@ -814,7 +830,8 @@ async function main() {
     /*
      * It used to say "the booking step and your account settings are the only
      * places" and "we do not accept verbal or paper opt-ins". From 2026-11-03
-     * both were false: the guest Free Visit line and a yes staff record on a
+     * both were false: the guest line (since 2026-12-12 the checkout without an
+     * account; the Free Visit request before it) and a yes staff record on a
      * call are consent too. The page must name every place, exclude the rest,
      * and never bring the false claims back.
      */
@@ -823,7 +840,7 @@ async function main() {
     assert.ok(/We collect SMS consent in these six places and nowhere else/i.test(src), "the page must name the places and exclude everything else");
     for (const [what, pattern] of [
       ["the booking step box", /The booking step \(signed in\): one optional, unchecked box, "Text me about my ProFixter visits"/],
-      ["the guest Free Visit request", /The Free Visit request form \(no account\): no checkbox/],
+      ["the checkout without an account", /Checkout without an account: no checkbox; the line under the pay button, with links to these SMS Terms and the Privacy Policy\. Paying agrees to calls and texts about that one booked visit, and nothing else\./],
       ["account settings", /Account settings: two separate, unchecked boxes/],
       ["the mobile-number screen", /The mobile-number screen \(signed in\), where you add or change the mobile number on your account: one optional, unchecked box, "Text me ProFixter offers, too\.", for marketing texts, recorded only after you enter the code that verifies the number; offer texts on it start only once this method is registered with the carriers\./],
       ["a call with staff", /A phone call with our staff, for texts about your visits only: staff must ask and record Yes or No; neither answer is pre-selected\. It is never used for marketing texts\./],
@@ -1033,7 +1050,7 @@ async function main() {
     assert.ok(/SMS consent is\s+collected in these six places, and nowhere else/i.test(src), "the page must list the places and exclude the rest");
     for (const [what, pattern] of [
       ["the booking step", /The booking step \(signed-in customers\) - one optional, unchecked box, "Text me about my ProFixter visits"/],
-      ["the guest request", /The Free Visit request form \(no account needed\) - .*There is no checkbox\..*pressing the button is the agreement\. It covers calls and texts about that one requested visit and nothing else, never marketing\./],
+      ["the checkout without an account", /The checkout without an account \(no account needed\) - .*There is no checkbox\..*pressing the button is the agreement\. It covers calls and texts about that one booked visit and nothing else, never marketing\./],
       ["account settings", /Account settings - two separate, unchecked boxes, one for service texts and one for marketing texts\./],
       ["the mobile-number screen", /The mobile-number screen \(signed-in customers\) - shown when a customer adds a mobile number to their account .*one optional, unchecked box, "Text me ProFixter offers, too\.", for marketing texts only\. It is recorded only after the customer enters the code that verifies the number.*no marketing text is sent on this box until this method is registered with the carriers\./],
       ["a call with staff", /A phone call with ProFixter staff - for texts about the caller's own visits only\. Staff must ask.*they must choose Yes or No, and neither is pre-selected\. The record names the staff member and the time\./],
@@ -1115,7 +1132,7 @@ async function main() {
     const shots = [
       "/compliance/a2p-v3-signup.png",
       "/compliance/a2p-v3-booking.png",
-      "/compliance/a2p-v3-free-visit.png",
+      "/compliance/a2p-v4-guest-checkout.png",
       "/compliance/a2p-v3-settings.png",
       "/compliance/a2p-v3-phone.png",
     ];
@@ -1124,7 +1141,7 @@ async function main() {
       const file = path.join(FRONTEND, "public", shot);
       assert.ok(fs.existsSync(file), `${shot} is referenced but not committed`);
     }
-    for (const old of ["a2p-signup-desktop", "a2p-signup-mobile", "a2p-signup-terms-separate", "a2p-registered-no-sms", "a2p-account-sms-switches", "a2p-v2-signup", "a2p-v2-booking", "a2p-v2-settings"]) {
+    for (const old of ["a2p-v3-free-visit", "a2p-signup-desktop", "a2p-signup-mobile", "a2p-signup-terms-separate", "a2p-registered-no-sms", "a2p-account-sms-switches", "a2p-v2-signup", "a2p-v2-booking", "a2p-v2-settings"]) {
       assert.ok(!src.includes(`/compliance/${old}.png`), `the evidence page still shows an old screen: ${old}`);
     }
   });

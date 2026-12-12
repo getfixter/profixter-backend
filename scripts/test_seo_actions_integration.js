@@ -69,7 +69,7 @@ async function seedSearch({ days = 20, position = 8, ctr = 1, impressions = 40 }
 
 const good = {
   path: PATH,
-  changes: { metaTitle: "TV Mounting in Babylon & Suffolk | Profixter", metaDescription: "Get your TV mounted level and secure by Profixter's in-house Fixters. Book your free first visit online - labor included, no card needed." },
+  changes: { metaTitle: "TV Mounting in Babylon & Suffolk | Profixter", metaDescription: "Get your TV mounted level and secure by Profixter's in-house Fixters. Book a handyman online and pick an open time." },
   targetQueries: ["tv mounting babylon"],
   reason: "ranks ~8 with 1% CTR",
 };

@@ -2287,6 +2287,11 @@ router.post(
       }
 
       if (!activeSub) {
+        /* The Free Visit program ended (2026-12-12): no new free first visits (utils/freeVisit/program). */
+        {
+          const { FREE_VISIT_ENDED, freeVisitProgramOpen } = require("../utils/freeVisit/program");
+          if (!freeVisitProgramOpen()) return res.status(410).json(FREE_VISIT_ENDED);
+        }
         // The introductory offer is only extended to serviceable properties.
         // ZIP is used because the user-entered county string is not trustworthy.
         if (!isAddressInServiceArea(subdoc)) {

@@ -26,6 +26,8 @@ const { marketingSmsBasis } = require("../consent/marketingSmsBasis");
  */
 
 /** A refusal, with a reason that gets stored on the record. */
+const RETIRED_TYPES = new Set(["FREE_VISIT_REMINDER", "FREE_VISIT_LAST_CALL"]);
+
 function no(reason, detail = "") {
   return { eligible: false, reason, detail };
 }
@@ -223,6 +225,13 @@ async function checkEligibility({
   if (!isKnownType(notificationType)) {
     return no("unknown_notification_type", notificationType);
   }
+
+  /*
+   * The Free Visit program ended (owner, 2026-12-12). The two Track A texts
+   * that offer it ("your Free Visit is still waiting") are never sent again.
+   * Texts about free visits already booked, and Track B after one, are unchanged.
+   */
+  if (RETIRED_TYPES.has(notificationType)) return no("free_visit_program_ended", notificationType);
 
   const e164 = toE164(phone || user?.phone);
   if (!e164) return no("no_valid_phone");

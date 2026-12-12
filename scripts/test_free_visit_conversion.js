@@ -28,6 +28,13 @@
  *
  *   node scripts/test_free_visit_conversion.js
  */
+/*
+ * The Free Visit program ended (2026-12-12) and new free visits are refused by
+ * default (utils/freeVisit/program). This suite is about free visits ALREADY on
+ * record, so the program stays closed throughout: it is opened only for the
+ * moment onlineVisit() makes one, exactly as production now holds them.
+ */
+delete process.env.FREE_VISIT_PROGRAM_OPEN;
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test-secret-conversion";
 process.env.STRIPE_SECRET_KEY = "sk_test_fake_for_unit_tests";
@@ -267,10 +274,16 @@ async function main() {
   };
   /* An online free visit booked by a signed-in customer, through the real route. */
   async function onlineVisit(user, date, time) {
-    const res = await call("POST", "/api/bookings", {
-      as: user,
-      body: { service: "Labor Only", date: at(date, time).toISOString(), note: "Hang two shelves in the den", addressId: String(user.addresses[0]._id), libraryReference: "faucet", requestedDate: date, requestedTime: time },
-    });
+    process.env.FREE_VISIT_PROGRAM_OPEN = "true";
+    let res;
+    try {
+      res = await call("POST", "/api/bookings", {
+        as: user,
+        body: { service: "Labor Only", date: at(date, time).toISOString(), note: "Hang two shelves in the den", addressId: String(user.addresses[0]._id), libraryReference: "faucet", requestedDate: date, requestedTime: time },
+      });
+    } finally {
+      delete process.env.FREE_VISIT_PROGRAM_OPEN;
+    }
     assert.strictEqual(res.status, 200, `online free visit: ${JSON.stringify(res.body)}`);
     return Booking.findOne({ bookingNumber: res.body.booking.bookingNumber });
   }

@@ -9,6 +9,15 @@
  */
 
 const RULES = [
+  /*
+   * The Free Visit program ended (owner, 2026-12-12). No customer copy may offer
+   * it or any free visit, estimate or walkthrough - drafts AND the send-time
+   * re-check of approved emails and Google posts.
+   */
+  {
+    re: /\bfree\s+(first\s+)?visit\b|\bfirst visit (is )?free\b|\bfree\s+(walk-?\s?through|consultation)\b|\/book\/free\b/i,
+    why: "The Free Visit program has ended: never offer a free visit, a free first visit, a free walkthrough or consultation, or link /book/free.",
+  },
   { re: /\bunlimited\b/i, why: 'Never "unlimited" - membership is a pace, not unlimited service.' },
   { re: /\b\d+\s+visits?\s+(per|a|each)\s+month\b/i, why: 'Never "N visits per month" for standard visits - membership is a pace.' },
   { re: /\bvisit credits?\b|\bactive (booking|appointment)s?\b/i, why: '"visit credits" / "active booking" are internal words, never customer copy.' },

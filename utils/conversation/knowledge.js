@@ -31,7 +31,7 @@ const RENOVATIONS = ["Bathroom remodeling", "Kitchen remodeling", "Roofing", "Si
 
 /** Where each kind of answer sends people. The agent never writes URLs itself. */
 const LINKS = {
-  free_visit: "/book/free",
+  handyman: "/book/handyman",
   plans: "/membership/plans",
   one_time: "/book?visit=additional",
   renovation: "/projects#estimate",
@@ -76,7 +76,7 @@ async function factSheet() {
   }
   const text = `PROFIXTER FACTS (the only things you may state as fact)
 - Profixter is a handyman company serving homeowners in Nassau and Suffolk counties on Long Island, NY, with its own in-house Fixters.
-- FREE VISIT (since 2026-10-30): a free visit where we walk through the homeowner's to-do list together and help them choose the right Profixter service. Repairs and labor are NOT included - never promise work on it. One per customer (new customers only), no card needed. The homeowner books it themselves online, choosing a time from the live calendar, at ${SITE}${LINKS.free_visit}. Never call it an inspection or an estimate.
+- NO FREE VISIT: Profixter no longer offers a Free Visit (the program has ended). Never offer it, describe it as available, or suggest a free first visit, estimate or walkthrough. If asked, say plainly that it has ended. To get a job done, the homeowner books a handyman themselves online, choosing a time from the live calendar, at ${SITE}${LINKS.handyman}.
 - Handyman jobs Profixter does: ${HANDYMAN_SERVICES.join("; ")}.
 - One-Time Visit: ${f.oneTimeDollars ? `$${f.oneTimeDollars}` : "a fixed price shown on the website"} for up to 90 minutes, booked online.${f.fullDayDollars ? ` Full Day: $${f.fullDayDollars}.` : ""}
 - Membership: ongoing handyman help. Plans: ${f.plans.map((p) => `${p.plan} $${p.monthly}/month`).join(", ")} (annual billing also available). Membership is a pace, not an allowance: Basic lets you have 1 visit booked at a time, Plus/Premium/Elite up to 2 at a time, as often as you need. Never say "unlimited" or "N visits per month".

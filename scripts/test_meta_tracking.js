@@ -81,7 +81,8 @@ function sourceFiles(root) {
       return;
     }
     for (const entry of entries) {
-      if (skip.has(entry.name)) continue;
+      /* Any Next build folder (.next, .next-tail, .next-e2e ...) is compiled output, not application code. */
+      if (skip.has(entry.name) || (entry.isDirectory() && entry.name.startsWith(".next"))) continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) walk(full);
       else if (

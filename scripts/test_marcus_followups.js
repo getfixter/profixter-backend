@@ -98,16 +98,16 @@ async function main() {
 
   await test("the audit shows each playbook's wording, real link and rule checks - and no customer data", async () => {
     await EmailPlaybook.collection.insertMany([
-      { key: "never-booked-nudge", name: "Never booked", status: "approved", version: 2, approvedVersion: 2, segment: "registered_never_booked", ctaRoute: "book", subject: "Your free visit is waiting", preheader: "p", headline: "h", paragraphs: ["One free visit per customer."], ctaLabel: "Book", closing: "c", createdAt: new Date() },
+      { key: "never-booked-nudge", name: "Never booked", status: "approved", version: 2, approvedVersion: 2, segment: "registered_never_booked", ctaRoute: "book", subject: "A handyman for your list", preheader: "p", headline: "h", paragraphs: ["Pick an open time online."], ctaLabel: "Book", closing: "c", createdAt: new Date() },
       { key: "undecided-bad-link", name: "Undecided", status: "approved", version: 1, approvedVersion: 1, segment: "free_visit_undecided", ctaRoute: "bookFree", subject: "s", preheader: "p", headline: "h", paragraphs: ["One free visit per home."], ctaLabel: "Book", closing: "c", createdAt: new Date() },
     ]);
     const a = await automationAudit();
     const good = a.playbooks.find((p) => p.key === "never-booked-nudge");
-    assert.match(good.buttonGoesTo, /\/book\/free$/, "an old 'book' button is read as the free visit for never-booked prospects");
+    assert.match(good.buttonGoesTo, /\/book\/handyman$/, "an old 'book' button goes to Book a Handyman for never-booked prospects (the Free Visit ended 2026-12-12)");
     assert.deepStrictEqual([good.copyProblems, good.buttonProblem], [[], null]);
     const bad = a.playbooks.find((p) => p.key === "undecided-bad-link");
     assert.ok(bad.copyProblems.length, "'one per home' is caught");
-    assert.ok(bad.buttonProblem, "the free visit offered again to someone who had it is caught");
+    assert.ok(bad.buttonProblem, "a button to the ended Free Visit is caught");
     assert.ok(a.lifecycle && Array.isArray(a.lifecycle.audiences));
     assert.doesNotMatch(JSON.stringify(a), /homeowner-mail\.net|\+1631/, "no customer emails or phones");
   });
@@ -135,8 +135,9 @@ async function main() {
     assert.deepStrictEqual(await applyPlaybookRevisions(), [], "idempotent");
     const { automationAudit } = require("../utils/growth/automationAudit");
     const row = (await automationAudit()).playbooks.find((p) => p.key === "registered-never-booked-v1");
-    assert.deepStrictEqual([row.copyProblems, row.buttonProblem], [[], null]);
-    assert.match(row.buttonGoesTo, /\/book\/free$/);
+    /* The Free Visit program ended (2026-12-12): this old draft can no longer be approved as written. */
+    assert.ok(row.copyProblems.some((w) => /Free Visit program has ended/.test(w)), "the audit flags the ended Free Visit wording");
+    assert.match(String(row.buttonProblem), /Free Visit program has ended/);
     // a draft never sends
     const { execute } = require("../utils/growth/actions/playbookEmail");
     const u = await customer();

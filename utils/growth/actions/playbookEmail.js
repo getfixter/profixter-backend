@@ -79,7 +79,8 @@ function validate(p = {}) {
  * it again: it is one per customer.
  */
 const ROUTES_BY_SEGMENT = {
-  registered_never_booked: ["bookFree", "membership", "plans", "services"],
+  /* The Free Visit program ended (2026-12-12): never-booked prospects go to Book a Handyman. */
+  registered_never_booked: ["bookHandyman", "membership", "plans", "services"],
   free_visit_undecided: ["membership", "plans", "bookOneTime", "services"],
 };
 
@@ -92,15 +93,15 @@ function ctaRouteOf(pb) {
   const { ROUTES } = require("../../marketing/marketingConfig");
   let route = String(pb.ctaRoute || "");
   if (route.startsWith("/")) route = Object.keys(ROUTES).find((k) => ROUTES[k] === route) || route;
-  if (route === "book" && pb.segment === "registered_never_booked") return "bookFree";
+  if (route === "book" && pb.segment === "registered_never_booked") return "bookHandyman";
   return route;
 }
 
 /** Why a playbook's button cannot go where it says (null = fine). */
 function ctaRouteProblem(segment, route) {
+  if (route === "bookFree") return "The Free Visit program has ended - send them to bookHandyman, membership, plans or services.";
   const allowed = ROUTES_BY_SEGMENT[segment];
   if (!allowed || allowed.includes(route)) return null;
-  if (route === "bookFree") return "These customers already had their free visit (one per customer) - send them to membership, plans, bookOneTime or services.";
   return `The button for "${segment}" must go to one of: ${allowed.join(", ")}.`;
 }
 

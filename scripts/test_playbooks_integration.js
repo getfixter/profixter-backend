@@ -149,20 +149,21 @@ async function main() {
     assert.strictEqual(await EmailPlaybook.countDocuments({}), 1);
   });
 
-  await test("the button goes to a real page: previews show the real link, never-booked goes to /book/free, the free visit is never offered twice", async () => {
+  await test("the button goes to a real page: previews show the real link, never-booked goes to Book a Handyman, the ended Free Visit is never offered", async () => {
     const { explainPlaybook } = require("../utils/growth/explain");
     const { templateOf, ctaRouteOf } = require("../utils/growth/actions/playbookEmail");
     const { renderMarketingEmail } = require("../utils/marketing/marketingRenderer");
     const preview = JSON.stringify(explainPlaybook({ ...good, ctaLabel: good.cta_label, ctaRoute: "plans" }));
     assert.match(preview, /https:\/\/www\.profixter\.com\/membership\/plans/);
     assert.doesNotMatch(preview, /profixter\.com(plans|book|membership)/, "never the route key glued onto the domain");
-    // an older draft said "book" for never-booked prospects: it means the free visit
-    const legacy = { key: "x", segment: "registered_never_booked", subject: "s", headline: "h", paragraphs: ["p"], ctaLabel: "Book your free visit", ctaRoute: "book" };
-    assert.strictEqual(ctaRouteOf(legacy), "bookFree");
-    assert.strictEqual(renderMarketingEmail(templateOf(legacy), { name: "A", email: "a@example.com" }).ctaUrl, "https://www.profixter.com/book/free");
-    await assert.rejects(() => TOOL_DEFS.save_email_playbook.run({ ...good, key: "fv-again", cta_route: "bookFree" }, ctx), /already had their free visit/);
-    await assert.rejects(() => TOOL_DEFS.save_email_playbook.run({ ...good, key: "per-home", paragraphs: ["The free visit is one per home."] }, ctx), /ONE PER CUSTOMER/);
-    const nb = await TOOL_DEFS.save_email_playbook.run({ ...good, key: "never-booked-v1", segment: "registered_never_booked", cta_route: "bookFree" }, ctx);
+    // an older draft said "book" for never-booked prospects: since the Free Visit ended (2026-12-12) it means Book a Handyman
+    const legacy = { key: "x", segment: "registered_never_booked", subject: "s", headline: "h", paragraphs: ["p"], ctaLabel: "Book a handyman", ctaRoute: "book" };
+    assert.strictEqual(ctaRouteOf(legacy), "bookHandyman");
+    assert.strictEqual(renderMarketingEmail(templateOf(legacy), { name: "A", email: "a@example.com" }).ctaUrl, "https://www.profixter.com/book/handyman");
+    await assert.rejects(() => TOOL_DEFS.save_email_playbook.run({ ...good, key: "fv-again", cta_route: "bookFree" }, ctx), /Free Visit program has ended/);
+    await assert.rejects(() => TOOL_DEFS.save_email_playbook.run({ ...good, key: "fv-copy", paragraphs: ["Book your free visit today."] }, ctx), /Free Visit program has ended/);
+    await assert.rejects(() => TOOL_DEFS.save_email_playbook.run({ ...good, key: "fv-never", segment: "registered_never_booked", cta_route: "bookFree" }, ctx), /Free Visit program has ended/);
+    const nb = await TOOL_DEFS.save_email_playbook.run({ ...good, key: "never-booked-v1", segment: "registered_never_booked", cta_route: "bookHandyman" }, ctx);
     assert.strictEqual(nb.status, "draft");
     await EmailPlaybook.deleteMany({ key: { $ne: good.key } });
   });

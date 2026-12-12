@@ -1023,6 +1023,54 @@ async function seedPreview({ s3, log = console.log, now = new Date() } = {}) {
     bump("recent_work");
   }
 
+  /*
+   * "What We Do" before/after pairs, so /recent-work and the homepage carousel
+   * have a gallery (and its ImageGallery markup) in the preview. Labelled
+   * illustrative, as the real generated pairs are; invented preview images.
+   */
+  const pairs = [
+    { title: "Scorched outlet replaced", group: "Electrical", category: "general-handyman" },
+    { title: "Tub re-caulked", group: "Bathroom", category: "caulking" },
+    { title: "Drywall hole patched", group: "Walls", category: "drywall-repair" },
+  ];
+  for (let i = 0; i < pairs.length; i++) {
+    const w = pairs[i];
+    const base = `uploads/recent-work/preview-pair-${i + 1}`;
+    const variants = {};
+    for (const [side, label] of [["after", "After"], ["before", "Before"]]) {
+      const hue = (i * 70 + (side === "after" ? 140 : 10)) % 360;
+      const display = await photoBuffer({ title: w.title, subtitle: `${label} (illustrative preview)`, hue, width: 1200, height: 900 });
+      const thumb = await photoBuffer({ title: w.title, subtitle: `${label} (illustrative preview)`, hue, width: 480, height: 360 });
+      const displayUrl = await s3.putPublicObject({ Key: `${base}-${side}-display.jpg`, Body: display, ContentType: "image/jpeg" });
+      const thumbUrl = await s3.putPublicObject({ Key: `${base}-${side}-thumb.jpg`, Body: thumb, ContentType: "image/jpeg" });
+      variants[side] = {
+        thumb: { key: `${base}-${side}-thumb.jpg`, url: thumbUrl, width: 480, height: 360, bytes: thumb.length },
+        display: { key: `${base}-${side}-display.jpg`, url: displayUrl, width: 1200, height: 900, bytes: display.length },
+        full: { key: `${base}-${side}-display.jpg`, url: displayUrl, width: 1200, height: 900, bytes: display.length },
+      };
+    }
+    await WorkPhoto.create({
+      kind: "before_after",
+      illustrative: true,
+      group: w.group,
+      title: w.title,
+      caption: `${w.title}. Invented preview pair.`,
+      category: w.category,
+      ...variants.after,
+      before: variants.before,
+      status: "published",
+      publishedAt: addDays(now, -(i + 1)),
+      firstPublishedAt: addDays(now, -(i + 1)),
+      sortOrder: 100 + i,
+      uploaderType: "admin",
+      uploadedByUserId: owner._id,
+      uploadedByName: owner.name,
+      uploadedByRole: "admin",
+      createdAt: addDays(now, -(i + 2)),
+    });
+    bump("recent_work_pairs");
+  }
+
   /* ---------------- promotion popup ---------------- */
   await PromotionPopup.create({ singletonKey: "active", enabled: true, eyebrow: "Profixter update", title: "Fall tune-up week (preview)", message: "Book any visit this week and we will check your smoke detectors for free. Invented preview text.", promoCode: "PREVIEW10", ctaText: "Book a visit", ctaUrl: "/book", secondaryText: "See plans", secondaryUrl: "/membership/plans", startAt: addDays(now, -2), endAt: addDays(now, 12), target: "homepage", internalNote: "Preview data", updatedBy: owner._id });
 

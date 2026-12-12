@@ -27,7 +27,8 @@ const { defineAction } = require("../actionRegistry");
  * "gbp_post") for the owner to post by hand.
  */
 const TYPE = "gbp_post";
-const LINK_RE = /^https:\/\/www\.profixter\.com\/book\/free\?(?=[^\s]*utm_source=google)(?=[^\s]*utm_medium=organic)[^\s]*$/;
+/* The Free Visit program ended (2026-12-12): posts send people to Book a Handyman. */
+const LINK_RE = /^https:\/\/www\.profixter\.com\/book\/handyman\?(?=[^\s]*utm_source=google)(?=[^\s]*utm_medium=organic)[^\s]*$/;
 
 function fingerprint(text) {
   return crypto.createHash("sha256").update(String(text).toLowerCase().replace(/\s+/g, " ").trim()).digest("hex").slice(0, 24);
@@ -38,7 +39,7 @@ function problems(p) {
   const summary = String(p.summary || "").trim();
   if (summary.length < 80 || summary.length > 1400) out.push("The post text must be 80-1400 characters.");
   if (p.title && String(p.title).length > 58) out.push("Keep the title under 58 characters.");
-  if (!LINK_RE.test(String(p.url || ""))) out.push("The button link must be https://www.profixter.com/book/free?... tagged utm_source=google&utm_medium=organic.");
+  if (!LINK_RE.test(String(p.url || ""))) out.push("The button link must be https://www.profixter.com/book/handyman?... tagged utm_source=google&utm_medium=organic.");
   if (/https?:\/\//i.test(summary)) out.push("No links in the text - the Book button carries the link.");
   if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(summary) || /\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}/.test(summary)) out.push("No email addresses or phone numbers in the text.");
   const text = `${p.title || ""}\n${summary}`;

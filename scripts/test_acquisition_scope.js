@@ -92,7 +92,7 @@ async function main() {
   console.log("every send re-checks membership at the moment it runs");
 
   const playbook = (key, segment) =>
-    EmailPlaybook.create({ key, name: key, segment, status: "approved", version: 1, approvedVersion: 1, subject: "Your free visit", preheader: "p", headline: "h", paragraphs: ["A short helpful note."], ctaLabel: "Book", ctaRoute: "/book/free", closing: "Profixter", createdBy: "test" });
+    EmailPlaybook.create({ key, name: key, segment, status: "approved", version: 1, approvedVersion: 1, subject: "A handyman for your list", preheader: "p", headline: "h", paragraphs: ["A short helpful note."], ctaLabel: "Book", ctaRoute: "/book/handyman", closing: "Profixter", createdBy: "test" });
   const run = (type, payload) => getDefinition(type).execute(payload, { action: { _id: new mongoose.Types.ObjectId() }, now });
 
   await test("a playbook email to someone who bought a membership is skipped, even if they were queued as a prospect", async () => {

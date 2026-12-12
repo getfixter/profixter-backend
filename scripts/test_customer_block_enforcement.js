@@ -23,6 +23,13 @@ Object.assign(process.env, {
   STRIPE_PRODUCT_GIFT_ELITE: "prod_TestGiftElite1",
 });
 
+/*
+ * The Free Visit program ended (2026-12-12) and new free visits are refused by
+ * default (utils/freeVisit/program). This suite covers free visits already on
+ * record - the flow that made them, and what happens to them now - so it
+ * reopens the program for its own process only.
+ */
+process.env.FREE_VISIT_PROGRAM_OPEN = "true";
 const assert = require("node:assert/strict");
 const crypto = require("crypto");
 const express = require("express");

@@ -19,6 +19,13 @@
  *   node scripts/test_booking_library.js
  */
 
+/*
+ * The Free Visit program ended (2026-12-12) and new free visits are refused by
+ * default (utils/freeVisit/program). This suite covers free visits already on
+ * record - the flow that made them, and what happens to them now - so it
+ * reopens the program for its own process only.
+ */
+process.env.FREE_VISIT_PROGRAM_OPEN = "true";
 process.env.S3_BUCKET = "test-bucket";
 process.env.JWT_SECRET = process.env.JWT_SECRET || "test-secret";
 process.env.STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY || "sk_test_fake";
