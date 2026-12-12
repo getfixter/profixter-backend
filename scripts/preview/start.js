@@ -10,6 +10,8 @@
  *
  * Options: --port 5055  --mongo-port 27555  --data <dir>
  *          --frontend http://localhost:3105 (for email links and CORS)
+ *          --public-api http://host:8078 (address phones use to reach this API:
+ *            photo links and fake checkout pages; default http://localhost:<port>)
  *
  * See scripts/preview/README.md for accounts, what is faked and the guards.
  */
@@ -31,6 +33,7 @@ function parseArgs(argv) {
     else if (a === "--mongo-port") out.mongoPort = Number(argv[++i]);
     else if (a === "--data") out.data = path.resolve(argv[++i]);
     else if (a === "--frontend") out.frontend = String(argv[++i]).replace(/\/+$/, "");
+    else if (a === "--public-api") out.publicApi = String(argv[++i]).replace(/\/+$/, "");
     else if (a === "--help" || a === "-h") out.help = true;
     else throw new Error(`Unknown option ${a}`);
   }
@@ -40,8 +43,8 @@ function parseArgs(argv) {
 const log = (line) => console.log(line);
 
 /** Fixed, obviously fake configuration. Applied only after the guard passed. */
-function previewEnv({ port, frontend }) {
-  const api = `http://localhost:${port}`;
+function previewEnv({ port, frontend, publicApi }) {
+  const api = publicApi || `http://localhost:${port}`;
   return {
     NODE_ENV: "development",
     PORT: String(port),
@@ -100,6 +103,11 @@ function previewEnv({ port, frontend }) {
     LOYALTY_ENABLED: "true",
     LOYALTY_EFFECTIVE_AT: "2026-01-01T00:00:00.000Z",
     GIFTS_ENABLED: "true",
+    // Gift checkout refuses to sell without the four stable Products.
+    STRIPE_PRODUCT_GIFT_BASIC: "prod_previewGiftBasic",
+    STRIPE_PRODUCT_GIFT_PLUS: "prod_previewGiftPlus",
+    STRIPE_PRODUCT_GIFT_PREMIUM: "prod_previewGiftPremium",
+    STRIPE_PRODUCT_GIFT_ELITE: "prod_previewGiftElite",
   };
 }
 
@@ -267,7 +275,7 @@ async function main() {
 
   /* 3. Fakes, before anything from the app is loaded. */
   const { installFakes } = require("./fakes");
-  const fakes = installFakes({ s3Root, publicBase: `http://localhost:${args.port}`, log, loadStripeData: () => require("./seed").loadStripeData() });
+  const fakes = installFakes({ s3Root, publicBase: args.publicApi || `http://localhost:${args.port}`, log, loadStripeData: () => require("./seed").loadStripeData() });
 
   /* 4. Local MongoDB (replica set, on disk). */
   const { startPersistentReplSet } = require("./mongo");

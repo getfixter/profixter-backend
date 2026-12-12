@@ -113,6 +113,24 @@ const one = (content) => [{ role: "user", content }];
     const a = ask("How much is a membership?");
     assert.ok(a.key === "membership" && /\$149/.test(a.text) && /labor is included for covered tasks/i.test(a.text) && /10 months for 12/.test(a.text), a.text);
   });
+  await check("a named plan gets its own catalog price (monthly and annual)", async () => {
+    const { PLAN_CATALOG } = require("../utils/subscriptionManagement");
+    for (const plan of ["basic", "plus", "premium", "elite"]) {
+      const a = ask(`How much is the ${plan} plan?`);
+      const m = PLAN_CATALOG[plan].monthly.price;
+      const y = PLAN_CATALOG[plan].annual.price.toLocaleString("en-US");
+      assert.ok(a.key === "plan_price" && a.text.includes(`$${m} a month`) && a.text.includes(`$${y} a year`), a.text);
+    }
+  });
+  await check("'how soon' is answered by the calendar, never a member lead time", async () => {
+    for (const q of ["How soon can I get a visit?", "When can someone come?", "What's the earliest appointment?"]) {
+      const a = ask(q);
+      assert.ok(a.key === "timing" && /book\/handyman/.test(a.text), `${q} -> ${a.key}`);
+    }
+    for (const q of ["how soon", "member", "membership visit", "book", "full day", "plus price"]) {
+      assert.ok(!/\b\d+\s*days?\b|days? (ahead|out|in advance)|a week ahead/i.test(ask(q).text), `${q}: ${ask(q).text}`);
+    }
+  });
   await check("booking, service area, renovations and the default all answer correctly", async () => {
     assert.ok(/book\/handyman/.test(ask("How do I book an appointment?").text));
     assert.ok(/Nassau and Suffolk/.test(ask("Do you serve my town?").text));
